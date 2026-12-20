@@ -27,6 +27,10 @@ CREATE TABLE IF NOT EXISTS artist_profile_sources(
  profile_url TEXT NOT NULL, gallery_url TEXT NOT NULL, source_key TEXT NOT NULL,
  position INTEGER NOT NULL, created_at INTEGER NOT NULL, UNIQUE(artist_id,source_key));
 CREATE INDEX IF NOT EXISTS idx_profile_source_artist ON artist_profile_sources(artist_id,position);
+CREATE TABLE IF NOT EXISTS wasp_master_sync(
+ instance_id TEXT NOT NULL, master_artist_id TEXT NOT NULL, master_name TEXT NOT NULL,
+ primary_wasp_name TEXT NOT NULL, aliases_json TEXT NOT NULL, updated_at INTEGER NOT NULL,
+ PRIMARY KEY (instance_id,master_artist_id));
 CREATE TABLE IF NOT EXISTS artist_aliases(
  artist_id TEXT NOT NULL, alias_name TEXT NOT NULL, alias_key TEXT NOT NULL UNIQUE,
  created_at INTEGER NOT NULL, PRIMARY KEY(artist_id,alias_key));
@@ -254,11 +258,16 @@ def _hash_password(password,salt):return hashlib.pbkdf2_hmac('sha256',password.e
 
 def init_auth():
     p=auth_path()
-    if p.exists():return
+    if p.exists():
+        data=json.loads(p.read_text())
+        if not data.get('sync_key'):
+            data['sync_key']=secrets.token_urlsafe(32)
+            _save_credentials(data)
+        return
     configured_pwd=os.environ.get('BIOSCRAPPER_ADMIN_PASSWORD')
     pwd=configured_pwd or secrets.token_urlsafe(18)
     salt=secrets.token_hex(16)
-    data={'username':'admin','salt':salt,'password_hash':_hash_password(pwd,salt),'api_key':secrets.token_urlsafe(32),'signing_secret':secrets.token_hex(32)}
+    data={'username':'admin','salt':salt,'password_hash':_hash_password(pwd,salt),'api_key':secrets.token_urlsafe(32),'signing_secret':secrets.token_hex(32),'sync_key':secrets.token_urlsafe(32)}
     fd=os.open(str(p),os.O_CREAT|os.O_EXCL|os.O_WRONLY,0o600)
     with os.fdopen(fd,'w') as f:json.dump(data,f)
     if configured_pwd:

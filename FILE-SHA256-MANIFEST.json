@@ -1,51 +1,236 @@
 {
-  "version": "0.1.9",
-  "project": "PollenForager",
-  "source_repository": "https://github.com/KNDPZ/PollenForager",
-  "files": {
-    ".dockerignore": "59fccf9f7f19efd6313bec8819ab8b9a4e07317054e9b650ec5defd9125f20be",
-    ".env.example": "3af5f47c1b2de49c8146276c8dca45eba1113fb1654abf83cfaaa3ebb24e2b5b",
-    ".github/workflows/publish-container.yml": "1b7b67dfc8191491cc3b1db812bdd3cc7ed6cac2f1fc1c20c6a3da14dc8cf8dc",
-    ".gitignore": "2cee09cac53c63b9832a8c4d4674f0c004a35eb60b295aed1ae2d4c089f62f0b",
-    "API-DOCUMENTATION.md": "bc403ac5eb14bad0ad7087b9c0e6036ec7be0a915dbf42a6c629efe0c02e8434",
-    "CHANGELOG.md": "1e0660908f6548c032a2780c67a5bb1f173c6103a6ef79ed76b0c782a6b3ab57",
-    "CONFIGURATION.md": "e8f14d26bdacd13a808aadb863c1ee82603f6def881563d72bd5522b4f541286",
-    "Dockerfile": "79a9a5979684fb8060456b7036269b43e47942fb1919223444db4ef07a514517",
-    "GITHUB-UPLOAD-INSTRUCTIONS-v0.1.9.md": "698f48a6d75c0443545f1271a94f54398951abc74b0c2bf66f9185bd139fcb4b",
-    "PORTAINER-STACK.yml": "97d76a5ea062e6cc941852c5ec78d27c19c8c51daccebd2fa22ea54392c13670",
-    "README.md": "d6244ab8876c63e94daf577994851f48c9f7223fc2794f812b98846fffc79ab3",
-    "RELEASE-NOTES-v0.1.9.md": "66ed346bde5b483a1c6f11ae19e7951e56d861c74168219e68a36c7aaf87c812",
-    "START-HERE.txt": "cfd172cec4f00decfc8c26f78603c12208a4f64218809184766fdbfb2b45f4a7",
-    "VERIFY-DEPLOYMENT.md": "0c91746cbf2833ff02da3f4bcfee9fe8d2f342779f084ea72404a49d12235cd6",
-    "app/__init__.py": "5c86b16cc6f288ff8bde482e4751a1c62ac56e54d788747594c7c35484ef1d42",
-    "app/config.py": "6cffe4dd4d79b69ceeeb35d46e2e88a3c97d179bbf73ae57cd3b69b9519508c0",
-    "app/db.py": "3b0deaba094a94f0a14a02e26f443e9a390fb9537508925c9dcf0c09344bfc26",
-    "app/identity_bank.py": "24c232408c8b33ef4a961f13c48abb03c0f0575b9178c2047ea54696bfe15f03",
-    "app/information.py": "101389d22ee6766210d01eccdd7d34be67ad043a7ef4f6167f529187a826e2f7",
-    "app/jobs.py": "49f712e7218ad478015f28835c6ca0fb303843756b28a815b1299040bd6ccbcc",
-    "app/main.py": "7d4c8d90c03136f10ef993734bc297aba2d9e591c22082fd67c5e70a7193234b",
-    "app/profiles.py": "0957861753188ddfa9939605a918ac907f218f5a3b925ff68d6a504baeb1bd20",
-    "app/provider.py": "141da9683f7be7b1ba0d7a8c37639af5573ec43c837e3665292030ce70b117a5",
-    "app/static/index.html": "17b28ff86a4254f86dc14621b693af9b693be63adfd5fd1f56db89d6b2daf401",
-    "app/static/main.js": "5f0e14fba8b715eb4cd430be01717ddeb58ce02bb3a3c2c230fcc81e00c060ac",
-    "app/static/style.css": "7cb627bbf7d13281d8fa79d440bc9a54c85f25ebf0ff4d437fe24fc6f55c2c33",
-    "app/wasp.py": "8382ac7d1fd30c13797190e15ce1c3cbc7c8373a7b33aaea7d3c956b2c209725",
-    "docker-compose.yml": "97d76a5ea062e6cc941852c5ec78d27c19c8c51daccebd2fa22ea54392c13670",
-    "pytest.ini": "b160d82f7811555051f8966d8e02750a985227c1d022208c784e606946f2eada",
-    "requirements.txt": "07798a6c71a0545f1babd1d6ca0cd3741a68c3c33515cd95c634d933b6022140",
-    "tests/conftest.py": "f935d5e3c3d83e491e2fd40eff40e76cb3a43ec3cbedde3f18009299e678226e",
-    "tests/test_api.py": "4fcf742326080a9cfd5990f3b052816ec8e8bfeee5884f870c202004c874d15e",
-    "tests/test_artist_information.py": "0bbc3a3bce528949499e59ad493c8900ca5691a7e21b63bae39c5039a7cb10cc",
-    "tests/test_collection.py": "e0c0def57a0bc3eaed01d2725936481b7f04e8cb2ff124ab198faef835fddf25",
-    "tests/test_identity_bank.py": "416c842234561ea30cfac2930d946f962b0c4996bd49d669dbc89b80cc9eab74",
-    "tests/test_master_profiles.py": "30533e12ecedf29979c470a0211461d91e4ee113f05a459d1f24803e5e339c36",
-    "tests/test_password.py": "d8d7589844ffb7727dd1076036a417eaf3eeccb985cf65ce3bba3f411ec1631a",
-    "tests/test_priority_queue.py": "3bdcb833475df199d67b002194326402332e72eefaf44177ad48e1c21e89b9b8",
-    "tests/test_provider.py": "7feb1b7b0bf44f4a6efe289f1d52ddd8d0606f3de0edeb1aaa4089a7276c94f6",
-    "tests/test_public_landing.py": "d2dc56ff4e5981c6df9d2e97cad8a1a3416ee7e59e62880cbe8bfea2c7711676",
-    "tests/test_public_profiles.py": "a2e2f77023dcee2ea80c5ea6c735a0a80f29e65456a5d62a123753e77c2704c6",
-    "tests/test_scraped_gallery.py": "14860a418fdd2046178c58f393d32a3057dfdb304c1f3d0ed043bca0de0d128a",
-    "tests/test_storage_migration.py": "c310eb346bd6519644c5c1c2977dfdab39e9405e69fa43dd800852b935f69874",
-    "tests/test_wasp.py": "e6a2f2fc2a8dd0d0cb30655bb46592a08cdc4962344180f69bfc0bba80c4b039"
-  }
+  "release": "v0.1.9b",
+  "baseline": "PollenForager",
+  "files": [
+    {
+      "path": ".dockerignore",
+      "sha256": "59fccf9f7f19efd6313bec8819ab8b9a4e07317054e9b650ec5defd9125f20be",
+      "size": 74
+    },
+    {
+      "path": ".env.example",
+      "sha256": "3af5f47c1b2de49c8146276c8dca45eba1113fb1654abf83cfaaa3ebb24e2b5b",
+      "size": 762
+    },
+    {
+      "path": ".github/workflows/publish-container.yml",
+      "sha256": "1b7b67dfc8191491cc3b1db812bdd3cc7ed6cac2f1fc1c20c6a3da14dc8cf8dc",
+      "size": 1408
+    },
+    {
+      "path": ".gitignore",
+      "sha256": "2cee09cac53c63b9832a8c4d4674f0c004a35eb60b295aed1ae2d4c089f62f0b",
+      "size": 88
+    },
+    {
+      "path": "API-DOCUMENTATION.md",
+      "sha256": "bc403ac5eb14bad0ad7087b9c0e6036ec7be0a915dbf42a6c629efe0c02e8434",
+      "size": 10327
+    },
+    {
+      "path": "CHANGELOG.md",
+      "sha256": "2e7ba2c402bc02ca7fa921aedbbf9377d23c63fbff4ffd65b19fbe7d2be7d6b0",
+      "size": 10855
+    },
+    {
+      "path": "CONFIGURATION.md",
+      "sha256": "e8f14d26bdacd13a808aadb863c1ee82603f6def881563d72bd5522b4f541286",
+      "size": 3267
+    },
+    {
+      "path": "Dockerfile",
+      "sha256": "79a9a5979684fb8060456b7036269b43e47942fb1919223444db4ef07a514517",
+      "size": 655
+    },
+    {
+      "path": "GITHUB-UPLOAD-INSTRUCTIONS-v0.1.9.md",
+      "sha256": "698f48a6d75c0443545f1271a94f54398951abc74b0c2bf66f9185bd139fcb4b",
+      "size": 1675
+    },
+    {
+      "path": "PORTAINER-STACK.yml",
+      "sha256": "97d76a5ea062e6cc941852c5ec78d27c19c8c51daccebd2fa22ea54392c13670",
+      "size": 2109
+    },
+    {
+      "path": "README.md",
+      "sha256": "5409649a25a74e95e5ab0adb4709d30b13386f8009b7ef9917f461be9212f65a",
+      "size": 8100
+    },
+    {
+      "path": "RELEASE-NOTES-v0.1.9.md",
+      "sha256": "66ed346bde5b483a1c6f11ae19e7951e56d861c74168219e68a36c7aaf87c812",
+      "size": 3927
+    },
+    {
+      "path": "RELEASE-NOTES-v0.1.9b.md",
+      "sha256": "2cf60c8b2fb0f9dc7b2e5631a4dfdfb8cf69108687bc0ca3c7dd7d7f5c746376",
+      "size": 2574
+    },
+    {
+      "path": "START-HERE.txt",
+      "sha256": "cfd172cec4f00decfc8c26f78603c12208a4f64218809184766fdbfb2b45f4a7",
+      "size": 1442
+    },
+    {
+      "path": "VERIFY-DEPLOYMENT.md",
+      "sha256": "0c91746cbf2833ff02da3f4bcfee9fe8d2f342779f084ea72404a49d12235cd6",
+      "size": 2031
+    },
+    {
+      "path": "app/__init__.py",
+      "sha256": "331876720ac0b60f76abc5e1cf5df07a60a23089a94f9b601dbe177633a32d08",
+      "size": 23
+    },
+    {
+      "path": "app/config.py",
+      "sha256": "6cffe4dd4d79b69ceeeb35d46e2e88a3c97d179bbf73ae57cd3b69b9519508c0",
+      "size": 1151
+    },
+    {
+      "path": "app/db.py",
+      "sha256": "cc34379a3e065f9f051266a8e91b4747d2e0c75fbddc3f1e8e9cf9c512397e21",
+      "size": 17098
+    },
+    {
+      "path": "app/identity_bank.py",
+      "sha256": "096031532a884427a1ea5962238ae9ed3a3b3e3c4adafbf54bffdeca52e06cc8",
+      "size": 32230
+    },
+    {
+      "path": "app/information.py",
+      "sha256": "101389d22ee6766210d01eccdd7d34be67ad043a7ef4f6167f529187a826e2f7",
+      "size": 18172
+    },
+    {
+      "path": "app/jobs.py",
+      "sha256": "49f712e7218ad478015f28835c6ca0fb303843756b28a815b1299040bd6ccbcc",
+      "size": 6297
+    },
+    {
+      "path": "app/main.py",
+      "sha256": "1cd8e4ec05d7628b2b118544da59be4bf3a790fa2e22d710cb31a4c7ec535cc5",
+      "size": 43864
+    },
+    {
+      "path": "app/profiles.py",
+      "sha256": "0957861753188ddfa9939605a918ac907f218f5a3b925ff68d6a504baeb1bd20",
+      "size": 7770
+    },
+    {
+      "path": "app/provider.py",
+      "sha256": "141da9683f7be7b1ba0d7a8c37639af5573ec43c837e3665292030ce70b117a5",
+      "size": 16667
+    },
+    {
+      "path": "app/static/index.html",
+      "sha256": "89f7fdca4d6d4204028791a50f32ca3cf8237e9e226dbf5ba2336fc19e424948",
+      "size": 28307
+    },
+    {
+      "path": "app/static/main.js",
+      "sha256": "7e766f1aa5b9d9cf3cb9bf408ac59d44c137a9c6a606100914483997a6809062",
+      "size": 52344
+    },
+    {
+      "path": "app/static/style.css",
+      "sha256": "2ff24284ee7621c9732eecfe4b56ecad033edfbd712e37f1c3e353616613effc",
+      "size": 27024
+    },
+    {
+      "path": "app/wasp.py",
+      "sha256": "8382ac7d1fd30c13797190e15ce1c3cbc7c8373a7b33aaea7d3c956b2c209725",
+      "size": 10221
+    },
+    {
+      "path": "docker-compose.yml",
+      "sha256": "97d76a5ea062e6cc941852c5ec78d27c19c8c51daccebd2fa22ea54392c13670",
+      "size": 2109
+    },
+    {
+      "path": "pytest.ini",
+      "sha256": "b160d82f7811555051f8966d8e02750a985227c1d022208c784e606946f2eada",
+      "size": 42
+    },
+    {
+      "path": "requirements.txt",
+      "sha256": "07798a6c71a0545f1babd1d6ca0cd3741a68c3c33515cd95c634d933b6022140",
+      "size": 86
+    },
+    {
+      "path": "tests/conftest.py",
+      "sha256": "f935d5e3c3d83e491e2fd40eff40e76cb3a43ec3cbedde3f18009299e678226e",
+      "size": 280
+    },
+    {
+      "path": "tests/test_api.py",
+      "sha256": "4fcf742326080a9cfd5990f3b052816ec8e8bfeee5884f870c202004c874d15e",
+      "size": 2883
+    },
+    {
+      "path": "tests/test_artist_information.py",
+      "sha256": "3198c51fad66e7dd70df2cb2caf2a7203563b6cae9d8cafa5475eb8a48c00dd8",
+      "size": 10627
+    },
+    {
+      "path": "tests/test_collection.py",
+      "sha256": "e0c0def57a0bc3eaed01d2725936481b7f04e8cb2ff124ab198faef835fddf25",
+      "size": 1589
+    },
+    {
+      "path": "tests/test_identity_bank.py",
+      "sha256": "416c842234561ea30cfac2930d946f962b0c4996bd49d669dbc89b80cc9eab74",
+      "size": 16497
+    },
+    {
+      "path": "tests/test_master_profiles.py",
+      "sha256": "30533e12ecedf29979c470a0211461d91e4ee113f05a459d1f24803e5e339c36",
+      "size": 9889
+    },
+    {
+      "path": "tests/test_password.py",
+      "sha256": "d8d7589844ffb7727dd1076036a417eaf3eeccb985cf65ce3bba3f411ec1631a",
+      "size": 2905
+    },
+    {
+      "path": "tests/test_priority_queue.py",
+      "sha256": "3bdcb833475df199d67b002194326402332e72eefaf44177ad48e1c21e89b9b8",
+      "size": 6983
+    },
+    {
+      "path": "tests/test_provider.py",
+      "sha256": "7feb1b7b0bf44f4a6efe289f1d52ddd8d0606f3de0edeb1aaa4089a7276c94f6",
+      "size": 4873
+    },
+    {
+      "path": "tests/test_public_landing.py",
+      "sha256": "d2dc56ff4e5981c6df9d2e97cad8a1a3416ee7e59e62880cbe8bfea2c7711676",
+      "size": 5256
+    },
+    {
+      "path": "tests/test_public_profiles.py",
+      "sha256": "a2e2f77023dcee2ea80c5ea6c735a0a80f29e65456a5d62a123753e77c2704c6",
+      "size": 5352
+    },
+    {
+      "path": "tests/test_scraped_gallery.py",
+      "sha256": "14860a418fdd2046178c58f393d32a3057dfdb304c1f3d0ed043bca0de0d128a",
+      "size": 2151
+    },
+    {
+      "path": "tests/test_storage_migration.py",
+      "sha256": "c310eb346bd6519644c5c1c2977dfdab39e9405e69fa43dd800852b935f69874",
+      "size": 4569
+    },
+    {
+      "path": "tests/test_wasp.py",
+      "sha256": "e6a2f2fc2a8dd0d0cb30655bb46592a08cdc4962344180f69bfc0bba80c4b039",
+      "size": 2627
+    },
+    {
+      "path": "tests/test_wasp_master_sync.py",
+      "sha256": "a187a2dab54d54484cf08a55f911ed088a868b3129b83e30bb8124b35742b454",
+      "size": 2097
+    }
+  ]
 }

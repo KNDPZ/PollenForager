@@ -98,7 +98,7 @@ class ProviderUnavailable(Exception):pass
 class CatalogueClient:
     """Rate limited provider HTTP client, independent of Last.fm's API key."""
     def __init__(self,transport=None):
-        agent='PollenForager/0.1.9 ('+os.getenv('METADATA_CONTACT','https://github.com/KNDPZ/PollenForager')+')'
+        agent='PollenForager/0.1.9b ('+os.getenv('METADATA_CONTACT','https://github.com/KNDPZ/PollenForager')+')'
         self.client=httpx.Client(timeout=12.0,follow_redirects=False,transport=transport,headers={'User-Agent':agent})
         self._lock=threading.Lock();self._last=0.0
 

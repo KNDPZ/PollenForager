@@ -145,7 +145,7 @@
 .identity-manager h4{margin:10px 0}
 @media(max-width:720px){.identity-manager .identity-fields{grid-template-columns:1fr}}
 
-/* PollenForager v0.1.9: administrator-curated master/source editor */
+/* PollenForager v0.1.9b: administrator-curated master/source editor */
 .profile-merge-editor{margin:18px 0;padding:17px;border:1px solid var(--border,#455348);border-radius:13px;background:rgba(136,166,115,.055)}
 .profile-merge-editor h3{margin:0 0 8px;font-size:1.08rem}
 .profile-merge-editor label{display:block;margin:13px 0 6px}
@@ -156,3 +156,7 @@
 .profile-alt-bio{margin:13px 0;border-top:1px solid rgba(175,196,152,.16);padding-top:10px}
 .profile-alt-bio summary{cursor:pointer;font-weight:600}
 .profile-alt-bio .profile-bio-text{margin-top:10px}
+
+.sync-credential{margin-top:22px;padding-top:14px;border-top:1px solid var(--line,#555)}
+
+.sync-mappings{margin-top:16px;padding-top:12px;border-top:1px solid var(--line,#555)} .sync-mappings .job{margin-top:7px}

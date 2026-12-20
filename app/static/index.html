@@ -1,5 +1,5 @@
 <!doctype html>
-<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><meta name="color-scheme" content="dark"><title>PollenForager · Artist Information Bank</title><link href="/static/style.css?v=0.1.9" rel="stylesheet"></head>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><meta name="color-scheme" content="dark"><title>PollenForager · Artist Information Bank</title><link href="/static/style.css?v=0.1.9b" rel="stylesheet"></head>
 <body>
 <div id="publicSite" class="public-site">
  <header class="public-header">
@@ -65,13 +65,13 @@ X-API-Key: YOUR_PRIVATE_API_KEY</code></pre></article>
       </div></div>
    </section>
  </main>
- <footer class="public-footer"><span><span class="logo mini">P</span> PollenForager <span class="footer-separator">/</span> Artist Information Bank</span><span>v0.1.9 · Scraped artist profiles and API docs</span></footer>
+ <footer class="public-footer"><span><span class="logo mini">P</span> PollenForager <span class="footer-separator">/</span> Artist Information Bank</span><span>v0.1.9b · Scraped artist profiles and API docs</span></footer>
 </div>
 <div id="login" class="login-overlay hidden" role="dialog" aria-modal="true" aria-labelledby="loginTitle">
  <div class="login-card"><button id="closeLogin" class="login-close" type="button" aria-label="Close login">✕</button><div class="brand large"><span class="logo">P</span><span>PollenForager</span></div><h2 id="loginTitle">Administrator sign in</h2><p>Enter your account credentials to access the management dashboard.</p><form id="loginForm"><label for="username">Username</label><input id="username" type="text" placeholder="admin" autocomplete="username" maxlength="32" required><label for="password">Password</label><input id="password" type="password" placeholder="Your administrator password" required autocomplete="current-password"><button class="primary full" type="submit">Sign in</button></form><div id="loginError" role="status" class="error"></div><p class="muted small">No registration is available. Administrator access is managed locally.</p></div>
 </div>
 <div id="app" class="shell hidden">
-<aside class="sidebar"><div class="brand"><span class="logo">P</span><span>PollenForager</span></div><p class="tagline">ARTIST INFORMATION BANK</p><nav><button class="nav active" data-tab="overview">Overview</button><button class="nav" data-tab="artists">Artists</button><button class="nav" data-tab="completed">Scraped Artists</button><button class="nav" data-tab="settings">Connections & Settings</button><button class="nav" data-tab="api">API Access</button></nav><div class="side-bottom"><small>v0.1.9 · Standalone Docker service</small><button id="viewPublic" class="subtle" type="button">View public site</button><button id="logout" class="subtle">Sign out</button></div></aside>
+<aside class="sidebar"><div class="brand"><span class="logo">P</span><span>PollenForager</span></div><p class="tagline">ARTIST INFORMATION BANK</p><nav><button class="nav active" data-tab="overview">Overview</button><button class="nav" data-tab="artists">Artists</button><button class="nav" data-tab="completed">Scraped Artists</button><button class="nav" data-tab="settings">Connections & Settings</button><button class="nav" data-tab="api">API Access</button></nav><div class="side-bottom"><small>v0.1.9b · Standalone Docker service</small><button id="viewPublic" class="subtle" type="button">View public site</button><button id="logout" class="subtle">Sign out</button></div></aside>
 <main class="content">
 <header><div><h1 id="pageTitle">Overview</h1><p id="pageSubtitle">Live collection, image storage and provider status</p></div><span id="serviceBadge" class="status-badge">Checking WASP…</span></header>
 <section id="overview" class="panel">
@@ -157,7 +157,11 @@ X-API-Key: YOUR_PRIVATE_API_KEY</code></pre></article>
  <div class="account-row"><div><span class="small muted">Password</span><strong>••••••••••••</strong></div><button id="togglePassword" type="button" aria-controls="changePasswordForm" aria-expanded="false">Change password</button></div>
  <form id="changePasswordForm" class="security-form hidden" autocomplete="on"><label for="currentAdminPassword">Current password</label><input id="currentAdminPassword" type="password" autocomplete="current-password" required><label for="newAdminPassword">New password</label><input id="newAdminPassword" type="password" autocomplete="new-password" minlength="12" maxlength="256" required placeholder="At least 12 characters"><label for="confirmAdminPassword">Confirm new password</label><input id="confirmAdminPassword" type="password" autocomplete="new-password" minlength="12" maxlength="256" required><div class="row wrap"><button id="changePasswordButton" class="primary" type="submit">Save new password</button><button id="cancelPassword" type="button">Cancel</button><span id="passwordMessage" role="status" aria-live="polite" class="small muted"></span></div></form>
  <p class="small muted">Changing either credential signs out administrator sessions. The read API key, WASP connection, downloaded images, and stored artist information remain unchanged.</p></article></section>
-<section id="api" class="panel hidden"><article class="card"><h2>PollenForager read API</h2><p>Future WASP integration can request artist records using the stable ID and API key below. WASP itself has not been modified.</p><label>API key (keep private)</label><div class="row"><input id="apiKey" type="password" readonly><button id="showKey">Reveal / hide</button><button id="copyKey">Copy key</button></div><pre id="apiExample">GET /api/v1/artists?query=Leo
+<section id="api" class="panel hidden"><article class="card"><h2>PollenForager read API</h2><p>WASP can request artist records using the stable ID and API key below. WASP itself has not been modified.</p><label>API key (keep private)</label><div class="row"><input id="apiKey" type="password" readonly><button id="showKey">Reveal / hide</button><button id="copyKey">Copy key</button></div><div class="sync-credential"><h3>WASP master-profile synchronization</h3>
+<p class="small muted">Separate write-only synchronization credential. Copy this key into WASP → Admin → Artist Information &amp; PollenForager. It allows WASP to submit reviewed master artist names and exact credits, but not photos or MP3 files.</p>
+<label for="syncKey">Write-sync key (keep private)</label><div class="row"><input id="syncKey" type="password" readonly><button id="showSyncKey" type="button">Reveal / hide</button><button id="copySyncKey" type="button">Copy sync key</button></div></div>
+<div class="sync-mappings"><h3>Reviewed masters received from WASP</h3><p class="small muted">Synced artist-credit mappings are stored separately from PollenForager's existing artist galleries. No images or songs are imported automatically.</p><button id="refreshWaspMappings" type="button">Refresh WASP mappings</button><div id="waspSyncedMasters" class="small muted">No mappings loaded.</div></div>
+<pre id="apiExample">GET /api/v1/artists?query=Leo
 X-API-Key: &lt;API_KEY&gt;
 
 GET /api/v1/artists/{id}
@@ -171,5 +175,5 @@ GET /api/v1/artists/{id}/information</pre><p class="small muted">Gallery API ret
    <div class="viewer-bottom"><div class="viewer-caption"><span id="viewerCount"></span><a id="viewerSource" target="_blank" rel="noopener noreferrer">Original image page ↗</a></div><div id="viewerThumbs" class="viewer-thumbnails" aria-label="Gallery thumbnails"></div></div>
   </div>
  </div>
-<script src="/static/main.js?v=0.1.9" defer></script>
+<script src="/static/main.js?v=0.1.9b" defer></script>
 </body></html>

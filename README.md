@@ -65,3 +65,8 @@ For ZimaOS, continue pointing `BIOSCRAPPER_DOWNLOAD_HOST` at your current physic
 ## Validation and limitations
 
 Tests exercise migrations, legacy APIs, Unicode normalization, multi-source metadata/image saving, public profiles, alias conflict rejection, and the read-only future WASP mapping contract. Live Last.fm responses and Portainer/GHCR deployment must still be verified by the operator. No WASP code changed.
+
+
+## v0.1.9b companion: WASP master mapping synchronization
+
+Use the separately scoped write-sync key under Admin → API Access when enabling optional master-credit synchronization from WASP. It stores reviewed artist-credit mappings; no music, galleries, or original PollenForager artist sources are automatically changed. See RELEASE-NOTES-v0.1.9b.md.

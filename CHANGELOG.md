@@ -1,3 +1,16 @@
+## v0.1.9b — WASP master mapping sync
+
+
+
+- Introduces a separately authorized, **write-scoped synchronization key**, created once and persisted in `/download/state/credentials.json` without changing the existing administrator password, read key or signing key.
+- Under **Admin → API Access**, show/reveal/copy the sync key and list reviewed master mappings received from WASP.
+- `PUT /api/v1/wasp-master-sync`: accepts explicitly approved master profile names and exact artist credits, authenticated with `X-Pollen-Sync-Key`; enforces bounded schema and safe input; can record the same joined collaboration credit under multiple masters. Repeated syncs update rather than duplicate a master ID.
+- `GET /api/v1/wasp-master-sync`: lists the saved mappings using existing read API authentication.
+- Maps are stored in a separate `wasp_master_sync` table within the existing `/download/artist-info/bioscrapper.sqlite3`. This does **not** alter Last.fm source profiles, manually curated PollenForager aliases, collected images, credentials, or existing artist information.
+- Branding/version updated to PollenForager v0.1.9b.
+
+
+---
 ## v0.1.9 — PollenForager Rebrand & Multi-Source Master Profiles
 - Rebrand BioScrapper to PollenForager (UI, application, documentation and GHCR image) while preserving historical data filenames, service name and environment settings.
 - Normalize Last.fm URL-encoded Unicode artist names, encoded slash `/`, literal plus `+`, and double-encoded `%252B`. Accept profile URLs and infer the `/+images` gallery automatically.

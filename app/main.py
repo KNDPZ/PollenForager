@@ -30,7 +30,7 @@ async def lifespan(app:FastAPI):
     yield
     jobs.worker.close()
 
-app=FastAPI(title='PollenForager',version='0.1.9',docs_url=None,redoc_url=None,openapi_url='/openapi.json',lifespan=lifespan)
+app=FastAPI(title='PollenForager',version='0.1.9b',docs_url=None,redoc_url=None,openapi_url='/openapi.json',lifespan=lifespan)
 app.mount('/static',StaticFiles(directory=str(Path(__file__).parent/'static')),name='static')
 
 @app.middleware('http')
@@ -55,6 +55,22 @@ def reader(request:Request):
     api_key=request.headers.get('x-api-key','')
     if api_key and store.valid_api_key(api_key):return True
     return admin(request)
+
+class WasPGroup(BaseModel):
+    master_artist_id:str=Field(min_length=1,max_length=90,pattern=r'^[A-Za-z0-9_-]+$')
+    master_name:str=Field(min_length=1,max_length=200)
+    primary_wasp_name:str=Field(min_length=1,max_length=200)
+    wasp_aliases:list[str]=Field(max_length=70)
+class WASPMasterBatch(BaseModel):
+    instance_id:str=Field(min_length=1,max_length=90,pattern=r'^[A-Za-z0-9_-]+$')
+    items:list[WasPGroup]=Field(max_length=120)
+
+def wasp_sync_authorized(request:Request):
+    supplied=request.headers.get('x-pollen-sync-key','')
+    correct=store.credentials().get('sync_key','')
+    if not supplied or not correct or not hmac.compare_digest(supplied,correct):
+        raise HTTPException(401,'Invalid write synchronization credential')
+    return True
 
 class Login(BaseModel):username:str='admin';password:str
 class UsernameUpdate(BaseModel):current_password:str;new_username:str
@@ -100,7 +116,7 @@ def home():
         'Cache-Control':'no-store'})
 
 @app.get('/health')
-def health():return {'status':'ok','app':'PollenForager','version':'0.1.9'}
+def health():return {'status':'ok','app':'PollenForager','version':'0.1.9b'}
 
 @app.post('/api/login')
 def login(payload:Login,request:Request):
@@ -142,7 +158,7 @@ def status(_=Depends(admin)):
 
 @app.get('/api/admin/connection')
 def connection(_=Depends(admin)):
-    return {'api_key':store.credentials()['api_key'],'api_base':'/api/v1','image_route':'/media/{image_id}'}
+    return {'api_key':store.credentials()['api_key'],'api_base':'/api/v1','image_route':'/media/{image_id}','sync_key':store.credentials().get('sync_key','')}
 
 @app.put('/api/admin/config')
 def set_config(payload:ConfigUpdate,_=Depends(admin)):
@@ -234,6 +250,46 @@ def save_master_profile(artist_id:str,payload:MasterProfileUpdate,_=Depends(admi
     jobs.worker.wakeup.set()
     return {'ok':True,'artist':result,'profile_count':len(linked),'job_id':jid,
             'wasp_updated':False,'message':'Profile saved. Images and missing metadata queued.'}
+
+@app.put('/api/v1/wasp-master-sync')
+def synchronize_wasp_masters(payload:WASPMasterBatch,_=Depends(wasp_sync_authorized)):
+    """Store verified administrator-approved WASP master definitions.
+
+    This is a separate sync projection: never rewrites existing PollenForager
+    source galleries, artist aliases, images, or Last.fm identity assignments.
+    Collaboration credits may occur in multiple master rows.
+    """
+    import re
+    ids=set()
+    for item in payload.items:
+        if item.master_artist_id in ids:raise HTTPException(422,'Duplicate master ID')
+        ids.add(item.master_artist_id)
+        for label in [item.master_name,item.primary_wasp_name,*item.wasp_aliases]:
+            if not label.strip() or len(label)>200 or any(ord(ch)<32 for ch in label):
+                raise HTTPException(422,'Invalid artist credit')
+    with store.db() as conn:
+        # Upsert only; never destructively delete older approved source mappings.
+        for item in payload.items:
+            conn.execute('''INSERT INTO wasp_master_sync
+                 (instance_id,master_artist_id,master_name,primary_wasp_name,aliases_json,updated_at)
+                 VALUES (?,?,?,?,?,?) ON CONFLICT(instance_id,master_artist_id) DO UPDATE SET
+                 master_name=excluded.master_name,primary_wasp_name=excluded.primary_wasp_name,
+                 aliases_json=excluded.aliases_json,updated_at=excluded.updated_at''',
+                 (payload.instance_id,item.master_artist_id,item.master_name,
+                  item.primary_wasp_name,json.dumps(item.wasp_aliases,ensure_ascii=False),store.now()))
+    return {'ok':True,'received':len(payload.items),'instance_id':payload.instance_id,
+            'scope':'WASP artist-credit mapping only; no audio or artist-source modification'}
+
+@app.get('/api/v1/wasp-master-sync')
+def wasp_master_sync(instance_id:str='',_=Depends(reader)):
+    with store.db() as conn:
+        if instance_id:
+            rows=conn.execute('SELECT * FROM wasp_master_sync WHERE instance_id=? ORDER BY master_name',(instance_id,)).fetchall()
+        else:
+            rows=conn.execute('SELECT * FROM wasp_master_sync ORDER BY instance_id,master_name LIMIT 300').fetchall()
+    return {'items':[{'instance_id':r['instance_id'],'master_artist_id':r['master_artist_id'],
+          'master_name':r['master_name'],'primary_wasp_name':r['primary_wasp_name'],
+          'wasp_aliases':json.loads(r['aliases_json']),'updated_at':r['updated_at']} for r in rows]}
 
 @app.get('/api/v1/artist-merge-map')
 def artist_merge_map(_=Depends(reader)):

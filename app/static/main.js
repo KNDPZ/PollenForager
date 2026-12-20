@@ -258,8 +258,21 @@ $('viewer').addEventListener('click',e=>{if(e.target===$('viewer'))closeViewer()
 document.addEventListener('keydown',e=>{if($('viewer').classList.contains('hidden'))return;
  if(e.key==='Escape'){closeViewer();e.preventDefault();}else if(e.key==='ArrowLeft'){viewPhoto(photoIndex-1);e.preventDefault();}else if(e.key==='ArrowRight'){viewPhoto(photoIndex+1);e.preventDefault();}
 });
-async function loadConnection(){try{const data=await api('/api/admin/connection');$('apiKey').value=data.api_key;}catch(e){$('apiKey').value=e.message;}}
+async function loadConnection(){try{const data=await api('/api/admin/connection');$('apiKey').value=data.api_key;$('syncKey').value=data.sync_key||'';await loadWaspSyncedMasters();}catch(e){$('apiKey').value=e.message;$('syncKey').value='';}}
+async function loadWaspSyncedMasters(){
+ const box=$('waspSyncedMasters');box.replaceChildren();
+ try{const data=await api('/api/v1/wasp-master-sync');
+   for(const row of data.items||[]){const el=document.createElement('div');el.className='job';
+     const title=document.createElement('strong');title.textContent=row.master_name;
+     const detail=document.createElement('small');detail.textContent='WASP: '+row.instance_id+' · Credits: '+(row.wasp_aliases||[]).join(' / ');
+     el.append(title,detail);box.append(el);}
+   if(!(data.items||[]).length)box.textContent='No WASP master mappings synchronized yet.';
+ }catch(e){box.textContent='Unable to load: '+e.message;}
+}
+$('refreshWaspMappings').onclick=loadWaspSyncedMasters;
 $('showKey').onclick=()=>$('apiKey').type=$('apiKey').type==='password'?'text':'password';$('copyKey').onclick=()=>navigator.clipboard.writeText($('apiKey').value).catch(()=>{ $('apiKey').select();document.execCommand('copy');});
+$('showSyncKey').onclick=()=>$('syncKey').type=$('syncKey').type==='password'?'text':'password';
+$('copySyncKey').onclick=()=>navigator.clipboard.writeText($('syncKey').value).catch(()=>{$('syncKey').select();document.execCommand('copy');});
 // Public artist profiles, saved galleries and read-only metadata. No API key in the browser.
 let publicOffset=0,publicQuery='',publicTag='',publicRequest=0,publicProfileRequest=0,publicSearchTimer=null;
 let publicProfile=null;
