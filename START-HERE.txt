@@ -1,16 +1,21 @@
-BioScrapper v0.1.8 — Artist Identity Registry & Multi-Provider Information Bank
+PollenForager v0.1.9 — Direct GitHub / Portainer Upgrade
 
-DIRECT GITHUB UPLOAD (recommended):
-1. Download BioScrapper-v0.1.8-FULL-GITHUB-ROOT-READY.zip, and extract it.
-2. Upload the extracted FILES AND FOLDERS (including .github) to your GitHub BioScrapper repository ROOT, overwriting existing source files. Do not upload the ZIP itself.
-3. Commit to main. Verify GitHub Actions finishes its test and Docker image build successfully.
-4. In Portainer > Stacks > BioScrapper, use Re-pull image and redeploy. Keep BIOSCRAPPER_DOWNLOAD_HOST and the same persistent /download directory; do not remove the volume.
-5. Visit http://YOUR_SERVER_IP:8787/health and verify version 0.1.8; hard-refresh the WebUI (Ctrl+Shift+R).
-6. Log in > Artists > select Kyla or Leo > expand Artist identity registry. Use Search identities or Look up recording credits, choose accurate MusicBrainz/Deezer artist IDs, save distinct variants, and click Collect catalogue.
-7. After the jobs finish, use Review WASP tracks to inspect suggestions. Approve ambiguous songs individually; no MP3s or WASP source code are modified.
-8. BioScrapper uses verified Last.fm HTML metadata first where possible, then identity-specific MusicBrainz, Wikipedia, Wikidata and Deezer fallback sources. Previously saved information remains in /download/state.
-9. WASP still operates independently using its own metadata system. The future WASP update may optionally prefer BioScrapper when available; this package does NOT change WASP.
+1. Back up your current host-mounted /download directory.
+2. Extract PollenForager-v0.1.9-FULL-GITHUB-ROOT-READY.zip.
+3. Upload its CONTENTS to https://github.com/KNDPZ/PollenForager at the repository root,
+   preserving all app/, tests/, and .github/workflows/ paths. Do not upload the ZIP itself.
+4. Commit to main. Confirm GitHub Actions tests and builds ghcr.io/kndpz/pollenforager:latest.
+5. Set the existing Portainer stack's image to ghcr.io/kndpz/pollenforager:latest.
+   KEEP the old /download bind mount, BIOSCRAPPER_DOWNLOAD_HOST, credentials, ports,
+   volumes and stack service name. Re-pull and redeploy. No PowerShell required.
+6. GET http://HOST:8787/health should show app PollenForager version 0.1.9.
+7. Log in with your existing credentials, then Admin > Artists > Master artist profile.
+8. Enter a manual display name, one or more Last.fm artist links, and exact WASP
+   name aliases. Save; the job enters the priority collection queue.
+9. Verify combined gallery, tags, popular tracks, and source URLs in the public profile.
 
-UPDATE-ONLY: BioScrapper-v0.1.8-UPDATE-ONLY.zip contains only new/changed repository files for an EXACT v0.1.7 Git checkout; overwrite while preserving subfolders. Use full ZIP if updating GitHub through the web interface.
+The original SQLite filename /download/artist-info/bioscrapper.sqlite3 stays unchanged
+for upgrade compatibility. THIS UPDATE DOES NOT MERGE WASP SONGS. The protected
+/api/v1/artist-merge-map is only a contract for the separately planned WASP update.
 
-Validation: 53 automated tests passed locally. Source-provider availability, Docker deployment and live browser behavior must still be checked after deploy.
+Rollback: keep the previous GitHub commit/image and the complete /download backup.

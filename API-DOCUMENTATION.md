@@ -1,4 +1,34 @@
-# BioScrapper API — v0.1.8
+## New in PollenForager v0.1.9: master artist profiles
+
+Only an administrator may edit approved source profiles and alias names:
+
+```http
+PUT /api/admin/artists/{artist_id}/master-profile
+Authorization: Bearer YOUR_ADMIN_SESSION
+Content-Type: application/json
+
+{
+  "display_name": "+α / Alfakyun",
+  "lastfm_profiles": [
+    "https://www.last.fm/music/%2Ba",
+    "https://www.last.fm/music/%252B%CE%B1%2F%E3%81%82%E3%82%8B%E3%81%B5%E3%81%81%E3%81%8D%E3%82%85%E3%82%93%E3%80%82"
+  ],
+  "wasp_aliases": ["+α/あるふぁきゅん。", "+a & Hatsune Miku"]
+}
+```
+
+Clean Last.fm URLs are normalized and accepted in Unicode or percent-encoded form. The saving operation queues a manual-priority image/metadata job. It does not change WASP tracks, playlists or identities.
+
+An authenticated server-side integration can read the administrator-approved proposed alias mapping:
+
+```http
+GET /api/v1/artist-merge-map
+X-API-Key: YOUR_PRIVATE_API_KEY
+```
+
+This route is read-only and returns `wasp_updated:false`. It is not an instruction to automatically merge unrelated artists. The original WASP artist name remains in `wasp_name`; the editable public display name is in `name`. The artist-detail endpoint also includes `lastfm_profiles` and `wasp_aliases`. Cached information responses include per-source `section_profiles`/`source_profiles` and merged `sections`.
+
+# PollenForager API — v0.1.9
 
 Base URL: `http://YOUR_SERVER_IP:8787` or your configured reverse-proxy address.
 
@@ -28,7 +58,7 @@ GET /api/v1/artists/{artist_id}/gallery
 X-API-Key: YOUR_PRIVATE_API_KEY
 ```
 
-The information response includes cached biography, popular tracks, tags, similar artists, source provenance and missing sections. Set `enqueue=true` to queue missing information in the background; the request does not scrape synchronously. The gallery returns up to 50 time-limited image URLs.
+The information response includes cached biography, popular tracks, tags, similar artists, source provenance and missing sections. Set `enqueue=true` to queue missing information in the background; the request does not scrape synchronously. The gallery returns signed image URLs from the approved Last.fm source pages (up to 50 photos per configured source).
 
 PowerShell example:
 
@@ -135,4 +165,8 @@ DELETE /api/admin/artists/{artist_id}/matches?track_key=wasp-track-123
 
 Lookup suggestions require explicit administrator acceptance; they never create an identity by themselves. Catalogue jobs join the pre-existing manual-priority queue. The WASP track snapshot is sourced from the existing `/api/tracks` catalogue and refreshed only when WASP's catalogue revision changes, with atomic staging to preserve the prior snapshot on incomplete scans.
 
-**Availability and backwards compatibility:** These new endpoints are optional. WASP is unchanged in v0.1.8 and does not call them yet. A future WASP setting should prefer BioScrapper when reachable and gracefully fall back to WASP's current metadata system when unavailable. The original public artist/gallery APIs and signed image links are preserved.
+**Availability and backwards compatibility:** These new endpoints are optional. WASP remains unchanged and does not call them yet. A future WASP setting should prefer BioScrapper when reachable and gracefully fall back to WASP's current metadata system when unavailable. The original public artist/gallery APIs and signed image links are preserved.
+
+## Storage directory change in v0.1.8a
+
+The API and authentication mechanisms are unchanged. Artist data is now held in `/download/artist-info/bioscrapper.sqlite3` on the configured persistent mount. Images remain under `/download/images/` and the API key/admin credentials under `/download/state/credentials.json`. Existing `/download/state/bioscrapper.sqlite3` is migrated on first start, and retained as a rollback copy.

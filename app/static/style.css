@@ -129,7 +129,7 @@
 .viewer-gallery #previousPhoto{left:12px}.viewer-gallery #nextPhoto{right:12px}
 @media(max-width:650px){.viewer-gallery .viewer-stage{padding:4px 39px}.viewer-gallery #previousPhoto{left:3px}.viewer-gallery #nextPhoto{right:3px}}
 
-/* v0.1.8 artist identity registry: intentionally collapsed until the admin needs it */
+/* v0.1.8a artist identity registry: intentionally collapsed until the admin needs it */
 .identity-manager{margin-top:24px;padding:16px 19px;border:1px solid #42573c;border-radius:14px;background:#1c241a}
 .identity-manager>summary{cursor:pointer;color:#d3f5ae;font-size:15px;font-weight:750;line-height:1.7}
 .identity-manager>summary span{display:block;font-weight:400}
@@ -144,3 +144,15 @@
 .identity-suggestions .identity-item{display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:11px}
 .identity-manager h4{margin:10px 0}
 @media(max-width:720px){.identity-manager .identity-fields{grid-template-columns:1fr}}
+
+/* PollenForager v0.1.9: administrator-curated master/source editor */
+.profile-merge-editor{margin:18px 0;padding:17px;border:1px solid var(--border,#455348);border-radius:13px;background:rgba(136,166,115,.055)}
+.profile-merge-editor h3{margin:0 0 8px;font-size:1.08rem}
+.profile-merge-editor label{display:block;margin:13px 0 6px}
+.profile-merge-editor input,.profile-merge-editor textarea{width:100%;box-sizing:border-box;min-width:0}
+.profile-merge-editor textarea{resize:vertical;line-height:1.5}
+.profile-merge-editor .row{margin-top:12px;align-items:center}
+
+.profile-alt-bio{margin:13px 0;border-top:1px solid rgba(175,196,152,.16);padding-top:10px}
+.profile-alt-bio summary{cursor:pointer;font-weight:600}
+.profile-alt-bio .profile-bio-text{margin-top:10px}

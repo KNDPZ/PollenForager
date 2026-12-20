@@ -1,3 +1,19 @@
+## v0.1.9 — PollenForager Rebrand & Multi-Source Master Profiles
+- Rebrand BioScrapper to PollenForager (UI, application, documentation and GHCR image) while preserving historical data filenames, service name and environment settings.
+- Normalize Last.fm URL-encoded Unicode artist names, encoded slash `/`, literal plus `+`, and double-encoded `%252B`. Accept profile URLs and infer the `/+images` gallery automatically.
+- Add up to eight admin-approved Last.fm source profiles per master artist, with separate persistent images and metadata and combined, deduplicated public information.
+- Allow an administrator to change the public artist display name and register exact WASP artist/collaboration credit aliases without modifying WASP.
+- Expose an authenticated read-only future WASP artist merge-map, with explicit `wasp_updated:false` and no automatic assignment of tracks.
+- Preserve existing images, credentials, scanner cache, per-source provenance and metadata permanently in the same `/download` mount; identity-specific old images are never deleted during source changes.
+- Add Unicode normalization, gallery, alias conflict, API and multi-source cache regression tests. No WASP code changes.
+
+## v0.1.8a — Storage Organization: Artist Information Under /download
+- Confirmed prior releases stored all images and artist information under the configured `/download` bind mount, not `/app`.
+- Move the SQLite artist information bank from `/download/state/bioscrapper.sqlite3` to `/download/artist-info/bioscrapper.sqlite3` on first startup.
+- Atomic, verified SQLite backup migration preserves all data including uncheckpointed WAL commits; never overwrites an existing database.
+- Keep original SQLite at the old path as a rollback copy until admin checks the new instance. Credential hashes/API keys remain in `/download/state/credentials.json`.
+- Update WebUI storage instructions and YAML comments. No changes to WASP, collectors, gallery, queue, or public APIs.
+
 ## v0.1.8 — Verified artist identities, catalogue matching & provider fallback (2026-12-19)
 
 - Add a permanent identity registry to separate musicians sharing a WASP display name without modifying WASP or music files.

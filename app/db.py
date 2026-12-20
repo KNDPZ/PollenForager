@@ -3,6 +3,7 @@ import contextlib
 import hashlib
 import hmac
 import json
+import logging
 import os
 import re
 import secrets
@@ -21,6 +22,14 @@ CREATE TABLE IF NOT EXISTS artists(
  wasp_count INTEGER NOT NULL DEFAULT 0,
  bio TEXT NOT NULL DEFAULT '', bio_source TEXT NOT NULL DEFAULT '',
  created_at INTEGER NOT NULL, updated_at INTEGER NOT NULL);
+CREATE TABLE IF NOT EXISTS artist_profile_sources(
+ id INTEGER PRIMARY KEY AUTOINCREMENT, artist_id TEXT NOT NULL, artist_name TEXT NOT NULL,
+ profile_url TEXT NOT NULL, gallery_url TEXT NOT NULL, source_key TEXT NOT NULL,
+ position INTEGER NOT NULL, created_at INTEGER NOT NULL, UNIQUE(artist_id,source_key));
+CREATE INDEX IF NOT EXISTS idx_profile_source_artist ON artist_profile_sources(artist_id,position);
+CREATE TABLE IF NOT EXISTS artist_aliases(
+ artist_id TEXT NOT NULL, alias_name TEXT NOT NULL, alias_key TEXT NOT NULL UNIQUE,
+ created_at INTEGER NOT NULL, PRIMARY KEY(artist_id,alias_key));
 CREATE TABLE IF NOT EXISTS images(
  id TEXT PRIMARY KEY,artist_id TEXT NOT NULL,source_page TEXT NOT NULL,
  source_image TEXT NOT NULL,identity_source TEXT NOT NULL,
@@ -76,7 +85,61 @@ CREATE INDEX IF NOT EXISTS idx_wasp_evidence_artist ON wasp_track_evidence(name_
 
 def now():return int(time.time())
 
-def database_path():return config.DATA_DIR / 'state' / 'bioscrapper.sqlite3'
+def database_path():
+    """Persistent artist metadata database on the host-mounted /download volume."""
+    return config.DATA_DIR / 'artist-info' / 'bioscrapper.sqlite3'
+
+
+def migrate_metadata_storage():
+    """Safely import pre-v0.1.8a SQLite data without losing SQLite WAL contents.
+
+    Both old and new locations are on /download, not in the /app image.
+    The old file remains as a manual rollback copy; never overwrite a new DB.
+    """
+    import tempfile
+
+    legacy = config.DATA_DIR / 'state' / 'bioscrapper.sqlite3'
+    target = database_path()
+    target.parent.mkdir(parents=True, exist_ok=True)
+    if target.exists():
+        if target.stat().st_size == 0 and legacy.is_file():
+            raise RuntimeError('New artist information database is empty; old database left untouched')
+        return False
+    if not legacy.is_file():
+        return False
+    # Only the startup process migrates. One container replica is supported.
+    fd, candidate = tempfile.mkstemp(prefix='.migration-', suffix='.sqlite3', dir=target.parent)
+    os.close(fd)
+    try:
+        with sqlite3.connect(str(legacy), timeout=30) as source:
+            source.execute('PRAGMA busy_timeout=30000')
+            with sqlite3.connect(candidate, timeout=30) as destination:
+                source.backup(destination, pages=256, sleep=0.1)
+                if destination.execute('PRAGMA integrity_check').fetchone()[0] != 'ok':
+                    raise RuntimeError('Artist information migration verification failed')
+                # Protect against an unexpected empty/corrupt backup.
+                for table in ('artists','images','artist_information','artist_identities',
+                              'identity_information','identity_recordings',
+                              'track_identity_matches','wasp_track_evidence','settings','jobs'):
+                    exists = source.execute(
+                        "SELECT 1 FROM sqlite_master WHERE type='table' AND name=?", (table,)).fetchone()
+                    if exists:
+                        old_count = source.execute(f'SELECT COUNT(*) FROM {table}').fetchone()[0]
+                        new_count = destination.execute(f'SELECT COUNT(*) FROM {table}').fetchone()[0]
+                        if old_count != new_count:
+                            raise RuntimeError(f'Artist information migration count mismatch: {table}')
+                destination.commit()
+        # Replace only after the SQLite backup has passed integrity and row checks.
+        # Normal startup occurs with one worker. Never overwrite an existing target.
+        if target.exists():
+            raise RuntimeError('Artist information target unexpectedly already exists')
+        os.replace(candidate, target)
+        logging.getLogger(__name__).info('Artist information DB migrated to %s; previous DB kept as rollback copy', target)
+        return True
+    finally:
+        if os.path.exists(candidate):
+            os.unlink(candidate)
+
 
 @contextlib.contextmanager
 def db():
@@ -96,11 +159,15 @@ def db():
 
 def init_db():
     (config.DATA_DIR / 'state').mkdir(parents=True,exist_ok=True)
+    migrate_metadata_storage()
     (config.DATA_DIR / 'images').mkdir(parents=True,exist_ok=True)
     (config.DATA_DIR / 'albums').mkdir(parents=True,exist_ok=True)
     with db() as conn:
         conn.executescript('PRAGMA journal_mode=WAL;'+SCHEMA)
         # Existing v0.1.1 volumes are migrated in place; no database recreation.
+        artist_columns={r['name'] for r in conn.execute('PRAGMA table_info(artists)')}
+        if 'display_name' not in artist_columns:
+            conn.execute("ALTER TABLE artists ADD COLUMN display_name TEXT NOT NULL DEFAULT ''")
         columns={row['name'] for row in conn.execute('PRAGMA table_info(jobs)')}
         if 'queue_kind' not in columns:
             conn.execute("ALTER TABLE jobs ADD COLUMN queue_kind TEXT NOT NULL DEFAULT 'auto'")

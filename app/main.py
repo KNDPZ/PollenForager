@@ -1,4 +1,4 @@
-"""BioScrapper WebUI, protected management endpoints, and future WASP API."""
+"""PollenForager WebUI, protected management endpoints, and future WASP API."""
 from __future__ import annotations
 from contextlib import asynccontextmanager
 import hashlib
@@ -13,7 +13,7 @@ from fastapi import FastAPI,Request,HTTPException,Depends
 from fastapi.responses import JSONResponse,HTMLResponse,FileResponse
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel,Field
-from . import config, db as store, jobs, provider, information, wasp, identity_bank
+from . import config, db as store, jobs, provider, information, wasp, identity_bank, profiles
 
 logging.basicConfig(level=logging.INFO,format='%(asctime)s %(levelname)s %(name)s %(message)s')
 _sessions:dict[str,float]={}
@@ -30,7 +30,7 @@ async def lifespan(app:FastAPI):
     yield
     jobs.worker.close()
 
-app=FastAPI(title='BioScrapper',version='0.1.8',docs_url=None,redoc_url=None,openapi_url='/openapi.json',lifespan=lifespan)
+app=FastAPI(title='PollenForager',version='0.1.9',docs_url=None,redoc_url=None,openapi_url='/openapi.json',lifespan=lifespan)
 app.mount('/static',StaticFiles(directory=str(Path(__file__).parent/'static')),name='static')
 
 @app.middleware('http')
@@ -61,6 +61,11 @@ class UsernameUpdate(BaseModel):current_password:str;new_username:str
 class ConfigUpdate(BaseModel):server_url:str='';auto_collect:bool=True;max_images:int=Field(50,ge=1,le=50)
 class IdentityUpdate(BaseModel):source_name:str=Field('',max_length=200);source_url:str=Field('',max_length=800);bio:str=Field('',max_length=10000);bio_source:str=Field('',max_length=800)
 class PasswordUpdate(BaseModel):old_password:str;new_password:str
+class MasterProfileUpdate(BaseModel):
+    display_name:str=Field(min_length=1,max_length=200)
+    lastfm_profiles:list[str]=Field(min_length=1,max_length=profiles.MAX_PROFILES)
+    wasp_aliases:list[str]=Field(default_factory=list,max_length=profiles.MAX_ALIASES)
+
 
 class IdentityVariant(BaseModel):
     label:str=Field(min_length=1,max_length=200)
@@ -95,7 +100,7 @@ def home():
         'Cache-Control':'no-store'})
 
 @app.get('/health')
-def health():return {'status':'ok','app':'BioScrapper','version':'0.1.8'}
+def health():return {'status':'ok','app':'PollenForager','version':'0.1.9'}
 
 @app.post('/api/login')
 def login(payload:Login,request:Request):
@@ -181,19 +186,81 @@ def change_password(payload:PasswordUpdate,_=Depends(admin)):
     return {'ok':True,'message':'Password changed; sign in again'}
 
 
-def build_artist(artist):
-    return {'id':artist['id'],'name':artist['name'],'wasp_name':artist['name'],
-      'wasp_songs':artist['wasp_count'],'source_name':artist['source_name'],
+def build_artist(artist,conn=None):
+    result={'id':artist['id'],'name':profiles.display_name(artist),
+      'wasp_name':artist['name'],'wasp_songs':artist['wasp_count'],
+      'source_name':artist['source_name'],
       'source_url':artist['source_url'] or provider.gallery_url(artist['source_name']),
       'identity_status':artist['identity_status'],'bio':artist['bio'],
       'bio_source':artist['bio_source'],'updated_at':artist['updated_at']}
+    if conn is not None:
+        result['lastfm_profiles']=[x['profile_url'] for x in profiles.source_profiles(conn,artist)]
+        result['wasp_aliases']=profiles.aliases(conn,artist['id'])
+    return result
+
+
+def _artist_images(conn,artist,limit=400):
+    """Return only images from currently approved profiles; never expose stale identities."""
+    keys=profiles.active_keys(conn,artist)
+    if not keys:return []
+    placeholders=','.join('?'*len(keys))
+    rows=conn.execute('SELECT * FROM images WHERE artist_id=? AND identity_source IN ('+placeholders+') '
+                      'ORDER BY created_at,id LIMIT ?',(artist['id'],*keys,limit)).fetchall()
+    # One stored photo may be independently discovered on more than one page.
+    seen=set();out=[]
+    for row in rows:
+        key=row['sha256'] or row['id']
+        if key in seen:continue
+        seen.add(key);out.append(row)
+    return out
+
+@app.put('/api/admin/artists/{artist_id}/master-profile')
+def save_master_profile(artist_id:str,payload:MasterProfileUpdate,_=Depends(admin)):
+    """Administrator's explicit display-name, source and alias grouping decision."""
+    with store.db() as conn:
+        artist=store.get_artist(conn,artist_id)
+        if not artist:raise HTTPException(404,'Artist not found')
+        running=conn.execute("SELECT 1 FROM jobs WHERE artist_id=? AND status='running' LIMIT 1",(artist_id,)).fetchone()
+        if running:raise HTTPException(409,'Wait for the active artist collection to finish before changing source profiles')
+        try:
+            linked=profiles.save_profile(conn,artist,name=payload.display_name,
+                profile_urls=payload.lastfm_profiles,wasp_aliases=payload.wasp_aliases)
+        except profiles.ProfileError as exc:raise HTTPException(422,str(exc)) from exc
+        current=store.get_artist(conn,artist_id)
+        conn.execute("UPDATE jobs SET status='cancelled',finished_at=?,error='Artist sources changed' WHERE artist_id=? AND status='queued' AND identity_source<>?",
+                     (store.now(),artist_id,store.source_key(current)))
+        jid=store.queue_job(conn,artist_id,store.source_key(current),manual=True)
+        result=build_artist(current,conn)
+    jobs.worker.wakeup.set()
+    return {'ok':True,'artist':result,'profile_count':len(linked),'job_id':jid,
+            'wasp_updated':False,'message':'Profile saved. Images and missing metadata queued.'}
+
+@app.get('/api/v1/artist-merge-map')
+def artist_merge_map(_=Depends(reader)):
+    """Read-only contract for a future, separately authorized WASP update.
+
+    These are admin-approved *name aliases*, not external identity verification,
+    and do not change existing WASP tracks or artist pages.
+    """
+    with store.db() as conn:
+        rows=conn.execute('SELECT DISTINCT a.* FROM artists a JOIN artist_aliases al ON al.artist_id=a.id ORDER BY a.name COLLATE NOCASE').fetchall()
+        items=[{'master_artist_id':r['id'],'master_name':profiles.display_name(r),
+                'primary_wasp_name':r['name'],'wasp_aliases':profiles.aliases(conn,r['id']),
+                'lastfm_profiles':[{'artist_name':p['artist_name'],'url':p['profile_url']} for p in profiles.source_profiles(conn,r)],
+                'mapping_kind':'administrator-approved-name-group','automatic_identity_verification':False}
+               for r in rows]
+    return {'items':items,'wasp_updated':False,'note':'Apply only after a separate WASP update and administrator review.'}
+
 
 @app.get('/api/v1/artists')
 def artists(query:str='',limit:int=50,offset:int=0,_=Depends(reader)):
     limit=max(1,min(limit,100));offset=max(0,offset)
+    needle='%'+query[:150].replace('!','!!').replace('%','!%').replace('_','!_')+'%'
     with store.db() as conn:
-        rows=conn.execute("SELECT * FROM artists WHERE name LIKE ? ESCAPE '\\' COLLATE NOCASE ORDER BY name COLLATE NOCASE LIMIT ? OFFSET ?",('%'+query[:150].replace('%','\\%').replace('_','\\_')+'%',limit,offset)).fetchall()
-        # Simplicity: underscore wildcards are escaped by adding ESCAPE directive in SQL below if needed.
+        rows=conn.execute("SELECT a.* FROM artists a WHERE a.name LIKE ? ESCAPE '!' COLLATE NOCASE "
+            "OR a.display_name LIKE ? ESCAPE '!' COLLATE NOCASE "
+            "OR EXISTS(SELECT 1 FROM artist_aliases al WHERE al.artist_id=a.id AND al.alias_name LIKE ? ESCAPE '!' COLLATE NOCASE) "
+            "ORDER BY a.name COLLATE NOCASE LIMIT ? OFFSET ?",(needle,needle,needle,limit,offset)).fetchall()
     return {'items':[build_artist(r) for r in rows],'limit':limit,'offset':offset}
 
 @app.get('/api/v1/artists/{artist_id}')
@@ -201,9 +268,18 @@ def artist_detail(artist_id:str,_=Depends(reader)):
     with store.db() as conn:
         a=store.get_artist(conn,artist_id)
         if not a:raise HTTPException(404,'Artist not found')
-        count=conn.execute('SELECT COUNT(*) FROM images WHERE artist_id=? AND identity_source=?',(artist_id,store.source_key(a))).fetchone()[0]
+        count=len(_artist_images(conn,a))
         last=conn.execute('SELECT * FROM jobs WHERE artist_id=? ORDER BY id DESC LIMIT 1',(artist_id,)).fetchone()
-    return {**build_artist(a),'gallery_count':count,'last_job':dict(last) if last else None}
+    return {**build_artist(a),'gallery_count':count,'last_job':dict(last) if last else None,
+            'lastfm_profiles':_artist_profile_urls(artist_id),'wasp_aliases':_artist_aliases(artist_id)}
+
+def _artist_profile_urls(artist_id):
+    with store.db() as conn:
+        a=store.get_artist(conn,artist_id)
+        return [x['profile_url'] for x in profiles.source_profiles(conn,a)] if a else []
+
+def _artist_aliases(artist_id):
+    with store.db() as conn:return profiles.aliases(conn,artist_id)
 
 def _media_url(request,image_id):
     expiry=int(time.time())+7*86400
@@ -247,12 +323,15 @@ def delete_information(artist_id:str,_=Depends(admin)):
         a=store.get_artist(conn,artist_id)
         if not a:raise HTTPException(404,'Artist not found')
         identity=store.source_key(a)
+        keys=profiles.active_keys(conn,a)
         running=conn.execute("SELECT 1 FROM jobs WHERE artist_id=? AND identity_source=? AND status='running' LIMIT 1",(artist_id,identity)).fetchone()
         if running:raise HTTPException(409,'Wait until the running collection finishes before deleting metadata')
         conn.execute("UPDATE jobs SET status='cancelled',finished_at=?,error='Metadata deleted by administrator' "
             "WHERE artist_id=? AND identity_source=? AND job_type='information' AND status='queued'",
             (store.now(),artist_id,identity))
-        result=conn.execute('DELETE FROM artist_information WHERE artist_id=? AND identity_source=?',(artist_id,identity))
+        if keys:
+            result=conn.execute('DELETE FROM artist_information WHERE artist_id=? AND identity_source IN ('+','.join('?'*len(keys))+')',(artist_id,*keys))
+        else:result=conn.execute('DELETE FROM artist_information WHERE artist_id=? AND identity_source=?',(artist_id,identity))
     return {'deleted_sections':result.rowcount,'images_untouched':True}
 
 @app.get('/api/v1/artists/{artist_id}/gallery')
@@ -260,7 +339,7 @@ def gallery(artist_id:str,request:Request,_=Depends(reader)):
     with store.db() as conn:
         a=store.get_artist(conn,artist_id)
         if not a:raise HTTPException(404,'Artist not found')
-        rows=conn.execute('SELECT * FROM images WHERE artist_id=? AND identity_source=? ORDER BY created_at,id LIMIT 50',(artist_id,store.source_key(a))).fetchall()
+        rows=_artist_images(conn,a)
     return {'artist_id':artist_id,'count':len(rows),'items':[
         {'id':r['id'],'url':_media_url(request,r['id']),'source_url':r['source_page'],
          'mime':r['mime'],'bytes':r['size_bytes']} for r in rows]}
@@ -294,11 +373,25 @@ def identity(artist_id:str,payload:IdentityUpdate,_=Depends(admin)):
     name=payload.source_name.strip()
     source_url=payload.source_url.strip()
     if not name and not source_url:raise HTTPException(422,'Enter a source artist name or gallery URL')
-    if source_url and not provider.is_gallery_url(source_url):raise HTTPException(422,'Use a clean supported artist gallery URL')
+    if source_url:
+        try:source_url=profiles.from_lastfm_url(source_url)['gallery_url']
+        except profiles.ProfileError as exc:raise HTTPException(422,str(exc)) from exc
     with store.db() as conn:
         a=store.get_artist(conn,artist_id)
         if not a:raise HTTPException(404,'Artist not found')
         name=name or a['source_name']
+        linked=conn.execute('SELECT 1 FROM artist_profile_sources WHERE artist_id=? LIMIT 1',(artist_id,)).fetchone()
+        if linked:
+            # Once a master has approved multiple sources, only the dedicated
+            # profile editor may modify their identities. This legacy form
+            # still edits the manually curated biography without dropping links.
+            conn.execute('UPDATE artists SET bio=?,bio_source=?,updated_at=? WHERE id=?',
+                         (payload.bio,payload.bio_source,store.now(),artist_id))
+            current=store.get_artist(conn,artist_id)
+            jid=store.queue_job(conn,artist_id,store.source_key(current),manual=True)
+            jobs.worker.wakeup.set()
+            return {'ok':True,'job_id':jid,'artist':build_artist(current,conn),
+                    'message':'Manual biography saved; curated source links preserved'}
         conn.execute('''UPDATE artists SET source_name=?,source_url=?,bio=?,bio_source=?,identity_status='pinned',updated_at=? WHERE id=?''',
             (name,source_url,payload.bio,payload.bio_source,store.now(),artist_id))
         current=store.get_artist(conn,artist_id)
@@ -507,48 +600,46 @@ def queue_status(limit:int=40,offset:int=0,_=Depends(admin)):
             'limit':limit,'offset':offset,'cooldown_until':int(jobs.worker.cooldown_until)}
 
 def _public_artist_predicate():
-    """The public archive includes ONLY artists with images for their current identity."""
+    """Public: scanned profiles with photos only from active approved sources."""
     key="artist_source_key(CASE WHEN TRIM(a.source_url)<>'' THEN a.source_url ELSE a.source_name END)"
-    return ("EXISTS (SELECT 1 FROM images i WHERE i.artist_id=a.id "
-            f"AND i.identity_source={key})", key)
+    active=("((EXISTS (SELECT 1 FROM artist_profile_sources p WHERE p.artist_id=a.id) "
+        "AND i.identity_source IN (SELECT p.source_key FROM artist_profile_sources p WHERE p.artist_id=a.id)) "
+        "OR (NOT EXISTS (SELECT 1 FROM artist_profile_sources p WHERE p.artist_id=a.id) "
+        f"AND i.identity_source={key}))")
+    return (f'EXISTS (SELECT 1 FROM images i WHERE i.artist_id=a.id AND {active})',active)
 
 
 @app.get('/api/public/artists')
 def public_artists(request:Request,query:str='',tag:str='',limit:int=30,offset:int=0):
-    """Public gallery index with optional exact saved-tag filter; never scans WASP."""
+    """Public collection: saved photos only; no live scraping or private API keys."""
     limit=max(1,min(limit,60));offset=max(0,min(offset,1000000))
     term='%'+query[:120].replace('!','!!').replace('%','!%').replace('_','!_')+'%'
-    match,key=_public_artist_predicate()
-    predicate=f"a.name LIKE ? ESCAPE '!' COLLATE NOCASE AND {match}"
-    common=f"""SELECT a.id,a.name,
-        (SELECT COUNT(*) FROM images i WHERE i.artist_id=a.id AND i.identity_source={key}) AS image_count,
-        (SELECT i.id FROM images i WHERE i.artist_id=a.id AND i.identity_source={key}
-         ORDER BY i.created_at,i.id LIMIT 1) AS cover_image_id"""
-    selected=[]
+    match,active=_public_artist_predicate()
+    predicate=f"(COALESCE(NULLIF(a.display_name,''),a.name) LIKE ? ESCAPE '!' COLLATE NOCASE OR a.name LIKE ? ESCAPE '!' COLLATE NOCASE) AND {match}"
     with store.db() as conn:
         if tag:
+            rows=conn.execute('SELECT a.* FROM artists a WHERE '+predicate+' ORDER BY a.name COLLATE NOCASE',(term,term)).fetchall()
+            # Public archive is bounded by the already-scraped artist list.
             tag_key=tag.strip()[:120].casefold()
-            if not tag_key:tag_key='\0'
-            # No json_each dependency: validate saved tags in Python, including Unicode.
-            # Read only tag records for currently scraped artist identities.
-            rows=conn.execute(f"""{common}, ai.data AS tag_data FROM artists a
-                LEFT JOIN artist_information ai ON ai.artist_id=a.id
-                 AND ai.identity_source={key} AND ai.section='tags'
-                WHERE {predicate} ORDER BY a.name COLLATE NOCASE""",(term,)).fetchall()
-            for row in rows:
-                try: tags=json.loads(row['tag_data'] or '[]')
-                except (ValueError,TypeError):tags=[]
-                if isinstance(tags,list) and any(isinstance(t,dict) and
-                    str(t.get('name','')).strip().casefold()==tag_key for t in tags):
-                    selected.append(row)
-            total=len(selected);selected=selected[offset:offset+limit]
+            matches=[]
+            for artist in rows:
+                info=information.information_for(artist)
+                tags=info['sections'].get('tags',{}).get('data',[])
+                if any(isinstance(t,dict) and str(t.get('name','')).strip().casefold()==tag_key for t in tags):
+                    matches.append(artist)
+            total=len(matches);selected=matches[offset:offset+limit]
         else:
-            total=conn.execute('SELECT COUNT(*) FROM artists a WHERE '+predicate,(term,)).fetchone()[0]
-            selected=conn.execute(f"""{common} FROM artists a WHERE {predicate}
-                ORDER BY a.name COLLATE NOCASE LIMIT ? OFFSET ?""",(term,limit,offset)).fetchall()
-    return {'items':[{'id':r['id'],'name':r['name'],'image_count':r['image_count'],
-                      'cover_url':_media_url(request,r['cover_image_id'])} for r in selected],
-            'total':total,'limit':limit,'offset':offset,'tag':tag[:120] if tag else ''}
+            total=conn.execute('SELECT COUNT(*) FROM artists a WHERE '+predicate,(term,term)).fetchone()[0]
+            selected=conn.execute('SELECT a.* FROM artists a WHERE '+predicate+
+                                  ' ORDER BY a.name COLLATE NOCASE LIMIT ? OFFSET ?',
+                                  (term,term,limit,offset)).fetchall()
+        items=[]
+        for artist in selected:
+            rows=_artist_images(conn,artist)
+            if not rows:continue
+            items.append({'id':artist['id'],'name':profiles.display_name(artist),
+                         'image_count':len(rows),'cover_url':_media_url(request,rows[0]['id'])})
+    return {'items':items,'total':total,'limit':limit,'offset':offset,'tag':tag[:120] if tag else ''}
 
 
 @app.get('/api/public/artists/{artist_id}')
@@ -559,21 +650,23 @@ def public_artist_gallery(artist_id:str,request:Request):
         artist=conn.execute(f'SELECT a.* FROM artists a WHERE a.id=? AND {match}',
                             (artist_id,)).fetchone()
         if not artist:raise HTTPException(404,'Scraped artist not found')
-        images=conn.execute('SELECT id,source_page FROM images WHERE artist_id=? ' +
-             'AND identity_source=? ORDER BY created_at,id LIMIT 50',
-             (artist_id,store.source_key(artist))).fetchall()
+        images=_artist_images(conn,artist)
         # Identify only gallery-eligible artists for similar-artist profile links.
-        candidates=conn.execute(f'SELECT a.id,a.name,a.source_name FROM artists a WHERE {match}').fetchall()
+        candidates=conn.execute(f'SELECT a.id,a.name,a.source_name,a.display_name FROM artists a WHERE {match}').fetchall()
     payload=information.information_for(artist)
     similar_section=payload['sections'].get('similar_artists')
     related=[]
     # A name must match exactly and unambiguously. Never guess an artist identity.
     lookup={}
     for candidate in candidates:
-        for label in (candidate['name'],candidate['source_name']):
+        for label in (candidate['name'],candidate['source_name'],candidate['display_name']):
             key_name=str(label or '').strip().casefold()
             if key_name:
                 lookup.setdefault(key_name,set()).add(candidate['id'])
+    with store.db() as conn:
+        for row in conn.execute('SELECT artist_id,alias_key FROM artist_aliases').fetchall():
+            if row['artist_id'] in {a['id'] for a in candidates}:
+                lookup.setdefault(row['alias_key'],set()).add(row['artist_id'])
     for item in (similar_section['data'] if similar_section and
                  isinstance(similar_section.get('data'),list) else [])[:40]:
         if not isinstance(item,dict) or not item.get('name'):continue
@@ -582,11 +675,12 @@ def public_artist_gallery(artist_id:str,request:Request):
         match_id=next(iter(matches)) if len(matches)==1 else None
         if match_id==artist_id:match_id=None
         related.append({'name':title,'artist_id':match_id})
-    return {'id':artist_id,'name':artist['name'],'count':len(images),
+    return {'id':artist_id,'name':profiles.display_name(artist),'count':len(images),
             'items':[{'url':_media_url(request,r['id']),'source_url':r['source_page']} for r in images],
             'information':{'sections':payload['sections'],'missing':payload['missing'],
                 'manual_biography':payload['manual_biography'],
-                'manual_biography_source':payload['manual_biography_source']},
+                'manual_biography_source':payload['manual_biography_source'],
+                'source_profiles':payload['source_profiles'],'section_profiles':payload['section_profiles']},
             'similar_artists':related}
 
 @app.get('/api/admin/completed')

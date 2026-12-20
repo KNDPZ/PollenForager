@@ -19,24 +19,38 @@ from PIL import Image,UnidentifiedImageError
 from . import config, db as store
 
 SITE_HOSTS={'www.last.fm','last.fm'}
-SOURCE_USER_AGENT='BioScrapper/0.1 (administrator-managed artist gallery archive; contact repo owner)'
+SOURCE_USER_AGENT='PollenForager/0.1 (administrator-managed artist gallery archive; contact repo owner)'
 MAX_HTML_BYTES=3_000_000
 
 class ProviderError(Exception):pass
 class AccessDenied(ProviderError):pass
 
 
-def is_gallery_url(url,allow_detail=False):
+def _clean_gallery_url(url,allow_detail=False):
+    """Validate and canonicalize artist gallery and image-detail URLs."""
+    from . import profiles
     try:
         u=urlsplit(url)
-        if u.scheme!='https' or u.hostname not in SITE_HOSTS or u.username or u.password or u.port not in (None,443):return False
-        path=u.path
-        if len(path)>600:return False
-        artistpart=unquote(path.split('/music/',1)[-1].split('/+images',1)[0])
-        if not artistpart or any(ord(x)<32 for x in artistpart) or '..' in artistpart:return False
-        pattern=r'(?:/[a-z]{2}(?:-[a-z]{2})?)?/music/[^/]{1,320}/\+images'+(r'(?:/[A-Za-z0-9_-]{1,120})?' if allow_detail else '')
-        return bool(re.fullmatch(pattern,path))
-    except (ValueError,TypeError):return False
+        if (u.scheme!='https' or u.hostname not in SITE_HOSTS or u.username or u.password
+                or u.port not in (None,443) or u.fragment):
+            raise ValueError('Unsupported gallery host')
+        m=re.fullmatch(r'(/(?:[a-z]{2}(?:-[a-z]{2})?/)?music/.+?)/\+images(?:/([A-Za-z0-9_-]{1,120}))?',u.path,re.I)
+        if not m or (m.group(2) and not allow_detail):raise ValueError('Invalid gallery URL')
+        if u.query:
+            if m.group(2):raise ValueError('Detail URL query not allowed')
+            q=parse_qs(u.query,keep_blank_values=True)
+            if set(q)!={'page'} or len(q['page'])!=1 or not q['page'][0].isdecimal() or not 1<=int(q['page'][0])<=config.MAX_GALLERY_PAGES:
+                raise ValueError('Invalid gallery pagination')
+        artist=profiles.from_lastfm_url('https://www.last.fm'+m.group(1))
+        normalized=artist['gallery_url']
+        if m.group(2):normalized+='/'+m.group(2)
+        if u.query:normalized+='?page='+q['page'][0]
+        return normalized
+    except (ValueError,TypeError,OverflowError):return ''
+
+
+def is_gallery_url(url,allow_detail=False):
+    return bool(_clean_gallery_url(url,allow_detail))
 
 
 def gallery_url(artist):
@@ -70,8 +84,8 @@ def gallery_entries(page_html,url):
     soup=BeautifulSoup(page_html,'html.parser')
     out=[];seen=set()
     for a in soup.select('a.image-list-item[href]'):
-        detail=urljoin(url,a.get('href',''))
-        if not is_gallery_url(detail,allow_detail=True) or detail.rstrip('/')==url.rstrip('/') or detail in seen:continue
+        detail=_clean_gallery_url(urljoin(url,a.get('href','')),allow_detail=True)
+        if not detail or detail.rstrip('/')==url.rstrip('/') or detail in seen:continue
         seen.add(detail)
         out.append({'page':detail,'thumb':pick_img(a.find('img'))})
     pages=1
@@ -225,58 +239,72 @@ class Provider:
 
 
 def collect_artist(artist,provider=None):
+    """Collect each approved source into one gallery, keeping saved files."""
+    from . import profiles
     own=provider is None
     if own:provider=Provider()
     artist_id=artist['id']
-    source=store.source_key(artist)
-    source_url=artist['source_url'] or gallery_url(artist['source_name'])
-    if not is_gallery_url(source_url):raise ProviderError('Unsupported artist gallery URL')
-    downloaded=0;failures=[]
+    with store.db() as conn:
+        sources=profiles.source_profiles(conn,artist)
+    if not sources:raise ProviderError('Unsupported artist gallery URL')
+    downloaded=0;found=0;failures=[];blocked=[]
     try:
-        entries=provider.list_first(source_url,min(50,max(1,int(store.setting('max_images',str(config.MAX_IMAGES_PER_ARTIST))))))
-        for ent in entries:
-            with store.db() as conn:
-                if conn.execute('SELECT 1 FROM images WHERE artist_id=? AND identity_source=? AND source_page=?',(artist_id,source,ent['page'])).fetchone():continue
-                current=store.get_artist(conn,artist_id)
-                if not current or store.source_key(current)!=source:
-                    raise ProviderError('Artist identity changed while collecting. Cancelled old job.')
-                used=conn.execute('SELECT COALESCE(SUM(size_bytes),0) FROM (SELECT MAX(size_bytes) AS size_bytes FROM images GROUP BY relative_path)').fetchone()[0]
-                if used>=config.MAX_STORAGE_BYTES:raise ProviderError('Storage limit reached')
-            temp=None
+        for source in sources:
+            source_key=source['source_key']
+            source_url=source['gallery_url']
+            if not is_gallery_url(source_url):
+                failures.append('Unsupported gallery URL: '+source_url[:100]);continue
             try:
-                preview_url=provider.get_photo(ent['page'])
-                with tempfile.NamedTemporaryFile(dir=config.DATA_DIR/'state',prefix='image-',delete=False) as fp:
-                    temp=Path(fp.name)
-                # The original script removed the 770px size segment. Prefer the
-                # original file when exposed; fall back to the displayed image.
-                source_urls=list(dict.fromkeys([preview_url.replace('/770x0',''),preview_url]))
-                for i,url in enumerate(source_urls):
-                    try:
-                        meta=provider.download(url,temp,min(config.MAX_IMAGE_BYTES,config.MAX_STORAGE_BYTES-used))
-                        break
-                    except AccessDenied:
-                        raise
-                    except ProviderError:
-                        if i==len(source_urls)-1:raise
-                        temp.unlink(missing_ok=True)
-                filename=meta['sha256']+meta['extension']
-                path=config.DATA_DIR/'images'/artist_id/filename
-                path.parent.mkdir(parents=True,exist_ok=True)
-                if not path.exists():temp.replace(path)
-                else:temp.unlink(missing_ok=True)
-                rel=str(path.relative_to(config.DATA_DIR))
+                entries=provider.list_first(source_url,min(50,max(1,int(store.setting('max_images',str(config.MAX_IMAGES_PER_ARTIST))))))
+            except AccessDenied as exc:
+                blocked.append(str(exc));continue
+            except ProviderError as exc:
+                failures.append(str(exc));continue
+            found+=len(entries)
+            if not entries:failures.append('No images found for '+source['artist_name']);continue
+            for ent in entries:
                 with store.db() as conn:
-                    conn.execute('''INSERT OR IGNORE INTO images(id,artist_id,source_page,source_image,identity_source,relative_path,sha256,mime,size_bytes,created_at)
-                        VALUES (?,?,?,?,?,?,?,?,?,?)''',(str(__import__('uuid').uuid4()),artist_id,ent['page'],url,source,rel,meta['sha256'],meta['mime'],meta['bytes'],store.now()))
-                downloaded+=1
-            except AccessDenied:
-                raise
-            except ProviderError as e:
-                failures.append(str(e))
-            finally:
-                if temp and temp.exists():temp.unlink(missing_ok=True)
-        if not entries:raise ProviderError('No gallery images found; source layout may have changed')
-        if downloaded==0 and failures:raise ProviderError(f'{len(failures)} image downloads failed; first error: {failures[0]}')
-        return {'new_images':downloaded,'found':len(entries),'failed':len(failures)}
+                    if conn.execute('SELECT 1 FROM images WHERE artist_id=? AND identity_source=? AND source_page=?',
+                                    (artist_id,source_key,ent['page'])).fetchone():continue
+                    current=store.get_artist(conn,artist_id)
+                    if not current or source_key not in profiles.active_keys(conn,current):
+                        raise ProviderError('Artist source profiles changed while collecting')
+                    used=conn.execute('SELECT COALESCE(SUM(size_bytes),0) FROM (SELECT MAX(size_bytes) AS size_bytes FROM images GROUP BY relative_path)').fetchone()[0]
+                    if used>=config.MAX_STORAGE_BYTES:raise ProviderError('Storage limit reached')
+                temp=None
+                try:
+                    preview_url=provider.get_photo(ent['page'])
+                    with tempfile.NamedTemporaryFile(dir=config.DATA_DIR/'state',prefix='image-',delete=False) as fp:
+                        temp=Path(fp.name)
+                    image_urls=list(dict.fromkeys([preview_url.replace('/770x0',''),preview_url]))
+                    for idx,image_url in enumerate(image_urls):
+                        try:
+                            meta=provider.download(image_url,temp,min(config.MAX_IMAGE_BYTES,config.MAX_STORAGE_BYTES-used))
+                            break
+                        except AccessDenied:raise
+                        except ProviderError:
+                            if idx==len(image_urls)-1:raise
+                            temp.unlink(missing_ok=True)
+                    filename=meta['sha256']+meta['extension']
+                    path=config.DATA_DIR/'images'/artist_id/filename
+                    path.parent.mkdir(parents=True,exist_ok=True)
+                    if not path.exists():temp.replace(path)
+                    else:temp.unlink(missing_ok=True)
+                    rel=str(path.relative_to(config.DATA_DIR))
+                    with store.db() as conn:
+                        current=store.get_artist(conn,artist_id)
+                        if not current or source_key not in profiles.active_keys(conn,current):
+                            raise ProviderError('Artist source changed during image download')
+                        conn.execute('INSERT OR IGNORE INTO images(id,artist_id,source_page,source_image,identity_source,relative_path,sha256,mime,size_bytes,created_at) VALUES (?,?,?,?,?,?,?,?,?,?)',
+                            (str(__import__('uuid').uuid4()),artist_id,ent['page'],image_url,source_key,rel,meta['sha256'],meta['mime'],meta['bytes'],store.now()))
+                    downloaded+=1
+                except AccessDenied as exc:blocked.append(str(exc));break
+                except ProviderError as exc:failures.append(str(exc))
+                finally:
+                    if temp and temp.exists():temp.unlink(missing_ok=True)
+        if not found and blocked and not downloaded:raise AccessDenied(blocked[0])
+        if not found and failures and not downloaded:raise ProviderError(failures[0])
+        return {'new_images':downloaded,'found':found,'failed':len(failures)+len(blocked),
+                'source_count':len(sources),'errors':(failures+blocked)[:5]}
     finally:
         if own:provider.close()

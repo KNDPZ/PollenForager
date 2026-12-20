@@ -1,16 +1,19 @@
-# BioScrapper v0.1.8 — deployment verification
+# PollenForager v0.1.9 — Deployment verification
 
-1. Confirm GitHub Actions publishes `ghcr.io/kndpz/bioscrapper:latest` after the v0.1.8 commit.
-2. Portainer: **Re-pull image and redeploy**, retaining the **same persistent `/download` mount** and `BIOSCRAPPER_DOWNLOAD_HOST`. Do not prune or recreate the data volume.
-3. Visit `GET http://YOUR_SERVER_IP:8787/health`; confirm `{"status":"ok","app":"BioScrapper","version":"0.1.8"}`.
-4. Confirm public scraped-artist profiles, pictures, galleries, tag browsing, and read-only API docs still work; login and administrator account settings remain available.
-5. Log in as the existing administrator. Under **Artists**, choose Kyla or Leo, expand **Artist identity registry**, and search verified MusicBrainz/Deezer candidates.
-6. Register separate identities for each real performer using **exact verified MBID or Deezer artist ID**. Never use only a shared name for identity assignment.
-7. Click **Collect catalogue**; check the prioritized queue and completed job before expecting results. Metadata collection is on-demand, not a full automatic upstream crawl.
-8. Look up example Deezer track ID `3997559611` and/or ISRC `EEHU32600841`. Compare the resulting provider credits and manually verify the correct musician before assignment.
-9. Run a normal WASP discovery scan if necessary. **Review WASP tracks** shows available title/album metadata from WASP's public `/api/tracks`; absent embedded provider identifiers may mean **suggested**, not **verified** matches.
-10. Verify `GET /api/v1/artists/{artist_id}/identities` plus `/api/v1/identities/{identity_id}/information` and `/catalogue` using the **existing BioScrapper read API key**; verify the `/resolve` endpoint never changes WASP data.
-11. Simulate a provider outage: stored Last.fm metadata, images, saved catalogues and approved assignments must still be readable. Existing WASP fallback metadata and playback remain unaffected.
-12. Confirm v0.1.8 in the WebUI footer and `/health`. If the older UI persists, verify image re-pull and hard-refresh with Ctrl+Shift+R.
+1. Back up `/download` on the actual host disk and verify the bind mount has not changed.
+2. Confirm GitHub Actions publishes `ghcr.io/kndpz/pollenforager:latest` and Portainer pulls this **new** image.
+3. `GET /health` returns `{"status":"ok","app":"PollenForager","version":"0.1.9"}`.
+4. The public site, login, artist image viewer and API docs use the PollenForager name.
+5. Your prior admin username/password and WASP read API key still work. The database remains `/download/artist-info/bioscrapper.sqlite3`.
+6. In Artists, select an original WASP artist; existing pictures and bio remain present.
+7. Enter a manual public display name, two Last.fm pages, and one or more exact WASP artist/album-credit names; save.
+8. Confirm the newly linked Unicode URL is normalized, for example `%252B...%2F...` becomes `%2B...%2F...`.
+9. The queue attempts each approved source. If HTTP restrictions block a source, the other saved information remains available.
+10. Open the public artist profile. It should show images from all selected sources and combined tags/tracks/similar artists, with secondary biographies available to expand.
+11. The private API `/api/v1/artists/{id}` shows `lastfm_profiles` and `wasp_aliases`; the private `/api/v1/artist-merge-map` is denied without a read API key.
+12. Confirm `GET /api/public/artists` does **not** expose unscripted WASP artists or private aliases, and unrelated old-identity photos are not shown after changing an artist's source.
+13. Confirm the existing WASP site, playback, playlists and artist grouping are **unchanged**. Alias registration only prepares a future WASP code update.
+14. Do not run two PollenForager/BioScrapper containers against the same SQLite volume.
+15. Browser hard-refresh to receive v0.1.9 JS/CSS assets.
 
-**Verification scope:** 53 automated Python/API tests and JS syntax checks passed in the authoring environment. Source HTTP calls, GitHub Actions image build, live Docker/Portainer deployment and real-browser interaction on your installation still need verification. No WASP source code is changed by this update.
+Validation scope: Python/HTTP regression tests and JavaScript syntax tests in the authoring environment; live GHCR/Portainer deployment and external Last.fm requests require verification after release.

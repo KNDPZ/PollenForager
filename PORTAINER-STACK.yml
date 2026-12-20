@@ -1,8 +1,9 @@
+# Compatibility: keep existing Portainer stack/service/container name during in-place upgrade.
 name: bioscrapper
 services:
   bioscrapper:
-    # Image is published automatically by the GitHub Actions workflow.
-    image: ghcr.io/kndpz/bioscrapper:latest
+    # PollenForager image is published automatically by GitHub Actions.
+    image: ghcr.io/kndpz/pollenforager:latest
     pull_policy: always
     container_name: bioscrapper
     restart: unless-stopped
@@ -23,20 +24,22 @@ services:
       # Last.fm HTML remains the preferred source where identity is verified.
       # Identity-safe fallbacks use MusicBrainz, Wikipedia, Wikidata and Deezer.
       - MAX_CATALOGUE_RECORDINGS=${MAX_CATALOGUE_RECORDINGS:-1000}
-      - METADATA_CONTACT=${METADATA_CONTACT:-https://github.com/KNDPZ/BioScrapper}
+      - METADATA_CONTACT=${METADATA_CONTACT:-https://github.com/KNDPZ/PollenForager}
       # No Last.fm API key is needed.
       # Optional first-boot password. Otherwise generated; inspect container logs.
       # - BIOSCRAPPER_ADMIN_PASSWORD=replace-with-long-random-password
       # Optional public URL for gallery image links when accessed through a reverse proxy.
-      # - BIOSCRAPPER_PUBLIC_BASE_URL=https://bioscrapper.example.net
+      # - POLLENFORAGER_PUBLIC_BASE_URL=https://pollenforager.example.net
       # Optional override; otherwise checks the Docker host's port 8080.
       # - WASP_SERVER_URL=http://192.168.1.38:8080
     volumes:
       # LEFT = actual host drive/folder. RIGHT always remains /download.
+      # Legacy variable name retained to preserve the existing host mount.
       - ${BIOSCRAPPER_DOWNLOAD_HOST:-/DATA/AppData/bioscrapper/download}:/download
       # Optional split-disk mounts (uncomment and adjust as needed):
       # - /MEDIA/artist-photos:/download/images
-      # - /MEDIA/artist-db:/download/state
+      # - /MEDIA/artist-info:/download/artist-info
+      # - /MEDIA/artist-state:/download/state  # administrator credentials and temporary files
     mem_limit: 768m
     pids_limit: 120
     security_opt:

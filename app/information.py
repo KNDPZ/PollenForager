@@ -67,21 +67,49 @@ def is_artist_information_url(url):
 
 
 def information_for(artist):
-    """Read only metadata for the CURRENT verified artist identity."""
-    key = store.source_key(artist)
+    """Aggregate saved sections from explicitly linked Last.fm profiles."""
+    from . import profiles
     with store.db() as conn:
-        rows = conn.execute("""SELECT section, data, source_url, fetched_at FROM artist_information
-            WHERE artist_id=? AND identity_source=?""", (artist['id'], key)).fetchall()
-    entries = {r['section']: {'data': json.loads(r['data']), 'source_url': r['source_url'],
-                               'fetched_at': r['fetched_at']} for r in rows}
+        sources=profiles.source_profiles(conn,artist)
+        keys=[src['source_key'] for src in sources]
+        if keys:
+            placeholders=','.join('?'*len(keys))
+            rows=conn.execute('SELECT section,identity_source,data,source_url,fetched_at FROM artist_information WHERE artist_id=? AND identity_source IN ('+placeholders+')',(artist['id'],*keys)).fetchall()
+        else:rows=[]
+    raw={(r['identity_source'],r['section']):{
+        'data':json.loads(r['data']),'source_url':r['source_url'],'fetched_at':r['fetched_at']}
+        for r in rows}
+    combined={};details={}
+    for section in SECTIONS:
+        candidates=[(src,raw[(src['source_key'],section)]) for src in sources if (src['source_key'],section) in raw]
+        details[section]=[{'artist_name':src['artist_name'],'profile_url':src['profile_url'],**entry} for src,entry in candidates]
+        if not candidates:continue
+        first=candidates[0][1]
+        if section=='biography':
+            combined[section]={**first,'sources':[src['profile_url'] for src,_ in candidates]}
+            continue
+        unique=[];seen=set()
+        for _,entry in candidates:
+            if not isinstance(entry['data'],list):continue
+            for item in entry['data']:
+                if not isinstance(item,dict):continue
+                key=str(item.get('name','')).strip().casefold()
+                if not key or key in seen:continue
+                unique.append(dict(item));seen.add(key)
+                if len(unique)>=LIMITS[section]:break
+            if len(unique)>=LIMITS[section]:break
+        if section=='popular_tracks':
+            for i,item in enumerate(unique):item['rank']=i+1
+        combined[section]={**first,'data':unique,'sources':[src['profile_url'] for src,_ in candidates]}
     return {
-        'artist_id': artist['id'], 'artist_name': artist['name'],
-        'verified_provider_name': artist['source_name'], 'identity_status': artist['identity_status'],
-        'configured': True, 'sections': entries,
-        'missing': [section for section in SECTIONS if section not in entries],
-        'complete': all(section in entries for section in SECTIONS),
-        'manual_biography': artist['bio'], 'manual_biography_source': artist['bio_source'],
-        'source': 'Last.fm public artist pages (HTML)', 'permanent_storage': True,
+        'artist_id':artist['id'],'artist_name':profiles.display_name(artist),
+        'verified_provider_name':artist['source_name'],'identity_status':artist['identity_status'],
+        'configured':True,'sections':combined,'section_profiles':details,
+        'source_profiles':[{'artist_name':p['artist_name'],'profile_url':p['profile_url']} for p in sources],
+        'missing':[section for section in SECTIONS if section not in combined],
+        'complete':all(section in combined for section in SECTIONS),
+        'manual_biography':artist['bio'],'manual_biography_source':artist['bio_source'],
+        'source':'Last.fm public artist pages (HTML)','permanent_storage':True,
     }
 
 
@@ -285,58 +313,59 @@ class LastfmHtmlClient:
 
 
 def collect_information(artist, *, force=False, client=None):
-    """Save valid sections independently; never overwrite on a failed request."""
-    identity=store.source_key(artist)
-    existing=information_for(artist)['sections']
-    missing=[key for key in SECTIONS if force or key not in existing]
-    if not missing:return {'status':'cached', 'saved':[], 'errors':{}}
+    """Collect and cache distinct sections from each approved Last.fm profile."""
+    from . import profiles
+    with store.db() as conn:
+        sources=profiles.source_profiles(conn,artist)
+        old_rows=conn.execute('SELECT identity_source,section FROM artist_information WHERE artist_id=?',(artist['id'],)).fetchall()
+    old={(r['identity_source'],r['section']) for r in old_rows}
+    missing=[(src,section) for src in sources for section in SECTIONS
+             if force or (src['source_key'],section) not in old]
+    if not missing:return {'status':'cached','saved':[],'errors':{}}
     own=client is None
     client=client or LastfmHtmlClient()
     saved=[];errors={};retry_after=0
-    fallback_needed=[]
     try:
-        for section in missing:
+        for src,section in missing:
             with store.db() as conn:
                 current=store.get_artist(conn,artist['id'])
-                if not current or store.source_key(current)!=identity:
-                    raise LastfmError('Artist identity changed while collecting metadata')
+                if not current or src['source_key'] not in profiles.active_keys(conn,current):
+                    raise LastfmError('Artist profile sources changed during metadata collection')
             try:
-                pages=client.fetch(section,artist['source_name'])
-                parsed=PARSERS[section](pages,artist['source_name'])
-                source_url=section_url(section,artist['source_name'])
+                pages=client.fetch(section,src['artist_name'])
+                parsed=PARSERS[section](pages,src['artist_name'])
+                url=section_url(section,src['artist_name'])
                 with store.db() as conn:
                     current=store.get_artist(conn,artist['id'])
-                    if not current or store.source_key(current)!=identity:
-                        raise LastfmError('Artist identity changed while collecting metadata')
-                    conn.execute("""INSERT INTO artist_information (artist_id, identity_source, section, data, source_url, fetched_at)
-                        VALUES (?,?,?,?,?,?) ON CONFLICT(artist_id,identity_source,section)
-                        DO UPDATE SET data=excluded.data,source_url=excluded.source_url,fetched_at=excluded.fetched_at""",
-                        (artist['id'], identity, section, json.dumps(parsed,ensure_ascii=False), source_url,store.now()))
+                    if not current or src['source_key'] not in profiles.active_keys(conn,current):
+                        raise LastfmError('Artist source changed during metadata fetch')
+                    conn.execute('INSERT INTO artist_information(artist_id,identity_source,section,data,source_url,fetched_at) VALUES(?,?,?,?,?,?) ON CONFLICT(artist_id,identity_source,section) DO UPDATE SET data=excluded.data,source_url=excluded.source_url,fetched_at=excluded.fetched_at',
+                        (artist['id'],src['source_key'],section,json.dumps(parsed,ensure_ascii=False),url,store.now()))
                 saved.append(section)
             except provider.AccessDenied as exc:
-                errors[section]=str(exc)[:250]
+                errors[section if len(sources)==1 else src['artist_name']+':'+section]=str(exc)[:250]
                 retry_after=1800
-                LOG.warning('Last.fm refused HTML page collection for %s: %s',artist['name'],exc)
-                fallback_needed.extend([s for s in missing if s not in saved])
+                LOG.warning('Last.fm refused %s for %s',section,src['artist_name'])
                 break
-            except (LastfmError, provider.ProviderError, ValueError, TypeError, AttributeError) as exc:
-                errors[section]=str(exc)[:250]
-                LOG.warning('Last.fm HTML %s for %s: %s',section,artist['name'],str(exc)[:200])
-                fallback_needed.append(section)
-        if fallback_needed:
+            except (LastfmError,provider.ProviderError,ValueError,TypeError,AttributeError) as exc:
+                errors[section if len(sources)==1 else src['artist_name']+':'+section]=str(exc)[:250]
+                LOG.warning('Last.fm HTML %s for %s: %s',section,src['artist_name'],str(exc)[:200])
+        remaining=information_for(artist)['missing']
+        if remaining:
             from . import identity_bank
-            alternatives=identity_bank.fallback_for_artist(artist,fallback_needed)
+            try:alternatives=identity_bank.fallback_for_artist(artist,remaining)
+            except Exception as exc:
+                LOG.warning('Identity-safe fallback failed: %s',str(exc)[:200]);alternatives={}
             for section,entry in alternatives.items():
-                if not entry.get('data'):continue
+                if not entry.get('data') or not sources:continue
+                primary=sources[0]['source_key']
                 with store.db() as conn:
                     current=store.get_artist(conn,artist['id'])
-                    if not current or store.source_key(current)!=identity:break
-                    conn.execute('''INSERT INTO artist_information(artist_id,identity_source,section,data,source_url,fetched_at)
-                        VALUES(?,?,?,?,?,?) ON CONFLICT(artist_id,identity_source,section)
-                        DO UPDATE SET data=excluded.data,source_url=excluded.source_url,fetched_at=excluded.fetched_at''',
-                        (artist['id'],identity,section,json.dumps(entry['data'],ensure_ascii=False),entry['source_url'],store.now()))
-                saved.append(section);errors.pop(section,None)
-        return {'status':'partial' if errors else 'collected', 'saved':saved,
-                'errors':errors, 'retry_after':retry_after}
+                    if not current or primary not in profiles.active_keys(conn,current):break
+                    conn.execute('INSERT OR IGNORE INTO artist_information(artist_id,identity_source,section,data,source_url,fetched_at) VALUES(?,?,?,?,?,?)',
+                        (artist['id'],primary,section,json.dumps(entry['data'],ensure_ascii=False),entry['source_url'],store.now()))
+                saved.append(section)
+                errors={k:v for k,v in errors.items() if not k.endswith(':'+section)}
+        return {'status':'partial' if errors else 'collected','saved':saved,'errors':errors,'retry_after':retry_after}
     finally:
         if own:client.close()

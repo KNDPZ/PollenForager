@@ -22,4 +22,4 @@ IMAGE_HOSTS = frozenset({
 })
 
 
-PUBLIC_BASE_URL = os.getenv('BIOSCRAPPER_PUBLIC_BASE_URL','').rstrip('/')
+PUBLIC_BASE_URL = os.getenv('POLLENFORAGER_PUBLIC_BASE_URL',os.getenv('BIOSCRAPPER_PUBLIC_BASE_URL','')).rstrip('/')

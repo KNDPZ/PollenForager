@@ -143,7 +143,7 @@ $('changePasswordForm').onsubmit=async e=>{
 };
 async function loadArtists(){try{const resp=await api('/api/v1/artists?'+new URLSearchParams({query:artistQuery,offset:artistOffset,limit:50}));$('artistList').replaceChildren();for(const artist of resp.items){const btn=document.createElement('button');btn.className='artist-row'+(currentArtist?.id===artist.id?' selected':'');const name=document.createElement('span');name.textContent=artist.name;const info=document.createElement('small');info.textContent=artist.wasp_songs+' songs';btn.append(name,info);btn.onclick=()=>selectArtist(artist.id);$('artistList').append(btn);}$('artistPageLabel').textContent=`Showing ${artistOffset+1}–${artistOffset+resp.items.length}`;$('nextArtist').disabled=resp.items.length<50;$('prevArtist').disabled=artistOffset===0;}catch(e){$('artistList').textContent=e.message;}}
 let timer=null;$('artistQuery').addEventListener('input',()=>{clearTimeout(timer);timer=setTimeout(()=>{artistOffset=0;artistQuery=$('artistQuery').value.trim();loadArtists();},250);});$('nextArtist').onclick=()=>{artistOffset+=50;loadArtists();};$('prevArtist').onclick=()=>{artistOffset=Math.max(0,artistOffset-50);loadArtists();};
-async function selectArtist(id){try{currentArtist=await api('/api/v1/artists/'+encodeURIComponent(id));$('artistEditor').classList.remove('hidden');$('editTitle').textContent=currentArtist.name;$('editSub').textContent=currentArtist.wasp_songs+' WASP songs · '+currentArtist.identity_status+' match';$('sourceName').value=currentArtist.source_name;$('sourceUrl').value=currentArtist.identity_status==='pinned'?currentArtist.source_url:'';$('bio').value=currentArtist.bio;$('bioSource').value=currentArtist.bio_source;$('identityMessage').textContent='';$('identitySearchName').value=currentArtist.name;$('identityVariantLabel').value=currentArtist.name;await Promise.all([loadGallery(),loadArtistInfo(),loadIdentities()]);$('artistEditor').scrollIntoView({behavior:'smooth',block:'start'});}catch(e){alert(e.message);}}
+async function selectArtist(id){try{currentArtist=await api('/api/v1/artists/'+encodeURIComponent(id));$('artistEditor').classList.remove('hidden');$('editTitle').textContent=currentArtist.name;$('editSub').textContent=currentArtist.wasp_songs+' WASP songs · '+currentArtist.identity_status+' match';$('sourceName').value=currentArtist.source_name;$('sourceUrl').value=currentArtist.lastfm_profiles?.[0]||currentArtist.source_url||'';$('masterName').value=currentArtist.name;$('extraProfiles').value=(currentArtist.lastfm_profiles||[]).slice(1).join('\n');$('waspAliases').value=(currentArtist.wasp_aliases||[]).join('\n');$('masterMessage').textContent='';$('bio').value=currentArtist.bio;$('bioSource').value=currentArtist.bio_source;$('identityMessage').textContent='';$('identitySearchName').value=currentArtist.name;$('identityVariantLabel').value=currentArtist.name;await Promise.all([loadGallery(),loadArtistInfo(),loadIdentities()]);$('artistEditor').scrollIntoView({behavior:'smooth',block:'start'});}catch(e){alert(e.message);}}
 async function loadGallery(){const response=await api('/api/v1/artists/'+encodeURIComponent(currentArtist.id)+'/gallery');photos=response.items;galleryViewerArtist=currentArtist.name;$('galleryPreview').replaceChildren();if(!photos.length){$('galleryPreview').textContent='No saved photos for this identity yet. Collection may be queued, blocked or still running.';return;}for(let i=0;i<photos.length;i++){const img=document.createElement('img');img.src=photos[i].url;img.loading='lazy';img.alt='Artist gallery image '+(i+1);const btn=document.createElement('button');btn.className='thumb';btn.append(img);btn.onclick=()=>viewPhoto(i);$('galleryPreview').append(btn);}}
 // Persisted information (not a live Last.fm scrape on every page view).
 function infoElement(tag, text, className=''){
@@ -170,6 +170,10 @@ async function loadArtistInfo(){
   root.replaceChildren();
   $('infoBankStatus').textContent=r.complete?'All sections saved':(4-r.missing.length)+'/4 saved';
   $('infoBankMessage').textContent=r.queued?'Missing sections queued for HTML collection. Previously stored records remain available.':r.running?'HTML collection is running. Stored sections will appear automatically.':'Cache stays until deleted manually. Refresh is administrator-controlled.';
+  const sourceLabels=r.source_profiles||[];
+  if(sourceLabels.length>1){const sourceRow=infoElement('div',undefined,'info-chips');
+   sourceLabels.forEach(x=>sourceRow.append(infoElement('span',x.artist_name,'info-chip')));
+   root.append(infoSection('Linked Last.fm source profiles',null,sourceRow));}
   const section=r.sections||{};
   const bio=section.biography;
   const bioNode=infoElement('div');
@@ -211,6 +215,21 @@ $('deleteArtistInfo').onclick=async()=>{if(!currentArtist)return;const artist=cu
  catch(e){$('infoBankMessage').textContent=e.message;}
 };
 $('saveIdentity').onclick=async()=>{if(!currentArtist)return;try{const response=await api('/api/admin/artists/'+currentArtist.id+'/identity',{method:'PUT',body:JSON.stringify({source_name:$('sourceName').value,source_url:$('sourceUrl').value,bio:$('bio').value,bio_source:$('bioSource').value})});$('identityMessage').textContent='Saved. Manual priority collection queued.';await selectArtist(currentArtist.id);}catch(e){$('identityMessage').textContent=e.message;}};
+$('saveMaster').onclick=async()=>{
+ if(!currentArtist)return;
+ const id=currentArtist.id;
+ const urls=[$('sourceUrl').value.trim(),...$('extraProfiles').value.split(/\r?\n/).map(x=>x.trim())].filter(Boolean);
+ const aliases=$('waspAliases').value.split(/\r?\n/).map(x=>x.trim()).filter(Boolean);
+ const status=$('masterMessage');status.textContent='Saving…';
+ try{
+  const result=await api('/api/admin/artists/'+encodeURIComponent(id)+'/master-profile',{
+    method:'PUT',body:JSON.stringify({display_name:$('masterName').value.trim(),lastfm_profiles:urls,wasp_aliases:aliases})
+  });
+  await selectArtist(id);
+  $('masterMessage').textContent='Saved '+result.profile_count+' approved Last.fm source(s). Metadata and images queued. WASP is unchanged.';
+  queueOffset=0;await loadQueue();
+ }catch(e){status.textContent=e.message;}
+};
 $('collectArtist').onclick=async()=>{if(!currentArtist)return;try{await api('/api/admin/artists/'+currentArtist.id+'/collect',{method:'POST'});$('identityMessage').textContent='Manual priority added. Images and missing artist information will be collected; newer manual requests go ahead of it.';queueOffset=0;await loadQueue();}catch(e){$('identityMessage').textContent=e.message;}};
 function viewPhoto(i){
  if(!photos.length)return;
@@ -343,6 +362,19 @@ function renderPublicProfile(result){
   if(bio.data.mbid)stats.append(profileEl('span','MusicBrainz ID: '+bio.data.mbid));
   sectionBio.append(stats);
  }
+ const savedSources=result.information?.source_profiles||[];
+ if(savedSources.length>1){
+  const summary=profileEl('div',undefined,'profile-chip-list');
+  savedSources.forEach(item=>{const u=safeSource(item.profile_url);if(!u)return;
+   const link=profileEl('a',item.artist_name+' ↗','profile-chip profile-chip-link');link.href=u;link.target='_blank';link.rel='noopener noreferrer';summary.append(link);});
+  sectionBio.append(profileEl('p','Linked Last.fm artist profiles','profile-timestamp'),summary);
+  (result.information?.section_profiles?.biography||[]).slice(1).forEach(other=>{
+   const content=String(other.data?.content||other.data?.summary||'').trim();if(!content)return;
+   const detail=profileEl('details',undefined,'profile-alt-bio');
+   detail.append(profileEl('summary','Alternate biography: '+other.artist_name),profileEl('p',content,'profile-bio-text'));
+   sectionBio.append(detail);
+  });
+ }
  root.append(sectionBio);
  const tracks=records.popular_tracks;const tracksSection=profileSection('Popular tracks',tracks);
  if(Array.isArray(tracks?.data)&&tracks.data.length){
@@ -366,10 +398,10 @@ function renderPublicProfile(result){
  if(result.similar_artists?.length){const row=profileEl('div',undefined,'profile-chip-list');
   for(const item of result.similar_artists){
    if(item.artist_id){const link=profileEl('button',item.name+' ↗','profile-chip profile-chip-link');link.type='button';link.title='View saved profile of '+item.name;link.onclick=()=>publicRouteHash('artist/'+encodeURIComponent(item.artist_id));row.append(link);}
-   else{const plain=profileEl('span',item.name,'profile-chip profile-chip-muted');plain.title='Not yet in the BioScrapper public archive';row.append(plain);}
+   else{const plain=profileEl('span',item.name,'profile-chip profile-chip-muted');plain.title='Not yet in the PollenForager public archive';row.append(plain);}
   }similarSection.append(row);
  }else similarSection.append(profileEmpty('No similar artists saved yet.'));
- similarSection.append(profileEl('p','Linked artist names open a profile only when BioScrapper has already collected that artist.','small muted'));
+ similarSection.append(profileEl('p','Linked artist names open a profile only when PollenForager has already collected that artist.','small muted'));
  root.append(similarSection);
 }
 function openProfileViewer(i){
@@ -392,7 +424,7 @@ document.addEventListener('keydown',e=>{if(e.key==='Escape'&&!$('login').classLi
 showPublic();setInterval(()=>{if(token&&!document.hidden&&!$('app').classList.contains('hidden'))refresh();},15000);
 
 
-// v0.1.8: verified artist identities and local, non-destructive catalogue matching.
+// v0.1.8a: verified artist identities and local, non-destructive catalogue matching.
 async function loadIdentities(){
  if(!currentArtist)return;
  const artistId=currentArtist.id;
@@ -486,7 +518,7 @@ $('identityTrackMatch').onclick=async()=>{
      if(!confirm(`Approve ${candidate.label} for WASP track ${payload.track_key}? No MP3 files will be modified.`))return;
      try{await api('/api/admin/artists/'+encodeURIComponent(currentArtist.id)+'/matches/approve',{
        method:'POST',body:JSON.stringify({track_key:payload.track_key,identity_id:candidate.identity_id})});
-       root.prepend(infoElement('p','Approved; the identity mapping is permanently stored in BioScrapper. WASP integration is still separate.','small muted'));
+       root.prepend(infoElement('p','Approved; the identity mapping is permanently stored in PollenForager. WASP integration is still separate.','small muted'));
      }catch(e){root.prepend(infoElement('p',e.message,'error'));}
     };
     item.append(approve);
