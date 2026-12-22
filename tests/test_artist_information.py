@@ -87,7 +87,7 @@ def test_reader_cache_on_demand_queue_manual_and_delete(monkeypatch):
         assert information.collect_information(artist,client=MockScraper())['status']=='collected'
         result=c.delete(f'/api/admin/artists/{aid}/information',headers=admin)
         assert result.status_code==200 and result.json()['deleted_sections']==4
-        assert c.get('/health').json()['version']=='0.1.9b'
+        assert c.get('/health').json()['version']== '0.1.10'
         assert c.get(route,headers=reader).json()['missing']==list(information.SECTIONS)
 
 

@@ -1,4 +1,4 @@
-# PollenForager v0.1.9 — Configuration
+# PollenForager v0.1.10 — Configuration
 
 This service was previously named BioScrapper. The application and GHCR image are now **PollenForager**; existing persistent files, environment variables, local container service name and port stay compatible.
 
@@ -40,3 +40,9 @@ Use `X-API-Key` from **API Access** on trusted WASP server-side requests. The ma
 ## Docker safety
 
 Keep one service instance attached to `/download`, preserve existing credentials and image files, and avoid `docker volume prune`. The shipped compose service name remains `bioscrapper` to avoid creating a second side-by-side container during an upgrade, although the image and WebUI are PollenForager. The Docker image layer is separate from the persistent `/download` storage.
+
+## WASP demand, chart and telemetry priorities (v0.1.10)
+
+In Admin → Connections & Settings, the **Prioritize in-demand songs, top charts and telemetry artists** checkbox is enabled by default. Uncheck it to stop priority polling and clear priority ranks from queued automatic jobs; it does not remove stored metadata or any artist. The **Refresh priorities** button in Overview runs an on-demand signal refresh without resetting the full WASP catalog scan.
+
+`PRIORITY_POLL_SECONDS` controls the interval (default 600s, minimum 300s). PollenForager uses its configured WASP server origin and these fixed read-only paths: `/api/requests`, `/api/radio/top`, and `/api/telemetry?period=month&scope=hive`. Native chart play counts come from the normal revision-aware `/api/tracks` scan. All priority signals live in the existing `/download/artist-info/bioscrapper.sqlite3` database; no API key, new mount, or manual database migration is needed.

@@ -8,6 +8,7 @@ AUTO_DISCOVER = os.getenv('AUTO_DISCOVER', 'true').lower() in {'true', '1', 'yes
 AUTO_COLLECT = os.getenv('AUTO_COLLECT', 'true').lower() in {'true', '1', 'yes'}
 WASP_SERVER_URL = os.getenv('WASP_SERVER_URL', '').strip()
 WASP_SCAN_HOURS = max(1, int(os.getenv('WASP_SCAN_HOURS', '6')))
+PRIORITY_POLL_SECONDS = max(300, int(os.getenv('PRIORITY_POLL_SECONDS', '600')))
 SOURCE_REQUEST_INTERVAL = max(1.5, float(os.getenv('SOURCE_REQUEST_INTERVAL', '2.0')))
 SOURCE_TIMEOUT = float(os.getenv('SOURCE_TIMEOUT', '20'))
 MAX_IMAGES_PER_ARTIST = min(50, max(1, int(os.getenv('MAX_IMAGES_PER_ARTIST', '50'))))

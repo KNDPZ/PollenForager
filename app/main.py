@@ -13,7 +13,7 @@ from fastapi import FastAPI,Request,HTTPException,Depends
 from fastapi.responses import JSONResponse,HTMLResponse,FileResponse
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel,Field
-from . import config, db as store, jobs, provider, information, wasp, identity_bank, profiles
+from . import config, db as store, jobs, provider, information, wasp, identity_bank, profiles, priorities
 
 logging.basicConfig(level=logging.INFO,format='%(asctime)s %(levelname)s %(name)s %(message)s')
 _sessions:dict[str,float]={}
@@ -30,7 +30,7 @@ async def lifespan(app:FastAPI):
     yield
     jobs.worker.close()
 
-app=FastAPI(title='PollenForager',version='0.1.9b',docs_url=None,redoc_url=None,openapi_url='/openapi.json',lifespan=lifespan)
+app=FastAPI(title='PollenForager',version='0.1.10',docs_url=None,redoc_url=None,openapi_url='/openapi.json',lifespan=lifespan)
 app.mount('/static',StaticFiles(directory=str(Path(__file__).parent/'static')),name='static')
 
 @app.middleware('http')
@@ -74,7 +74,7 @@ def wasp_sync_authorized(request:Request):
 
 class Login(BaseModel):username:str='admin';password:str
 class UsernameUpdate(BaseModel):current_password:str;new_username:str
-class ConfigUpdate(BaseModel):server_url:str='';auto_collect:bool=True;max_images:int=Field(50,ge=1,le=50)
+class ConfigUpdate(BaseModel):server_url:str='';auto_collect:bool=True;priority_enabled:bool=True;max_images:int=Field(50,ge=1,le=50)
 class IdentityUpdate(BaseModel):source_name:str=Field('',max_length=200);source_url:str=Field('',max_length=800);bio:str=Field('',max_length=10000);bio_source:str=Field('',max_length=800)
 class PasswordUpdate(BaseModel):old_password:str;new_password:str
 class MasterProfileUpdate(BaseModel):
@@ -116,7 +116,7 @@ def home():
         'Cache-Control':'no-store'})
 
 @app.get('/health')
-def health():return {'status':'ok','app':'PollenForager','version':'0.1.9b'}
+def health():return {'status':'ok','app':'PollenForager','version':'0.1.10'}
 
 @app.post('/api/login')
 def login(payload:Login,request:Request):
@@ -152,6 +152,10 @@ def status(_=Depends(admin)):
       'last_wasp_sync':store.setting('last_wasp_sync','0'),
       'last_wasp_error':store.setting('last_wasp_error'),
       'collection_error':store.setting('collection_error'),
+      'priority_enabled':store.setting('priority_enabled','1')=='1',
+      'last_priority_sync':store.setting('last_priority_sync','0'),
+      'last_priority_error':store.setting('last_priority_error'),
+      'priority':priorities.summary(),
       'auto_collect':store.setting('auto_collect','1')=='1',
       'max_images':int(store.setting('max_images',str(config.MAX_IMAGES_PER_ARTIST))),
       'limit_bytes':config.MAX_STORAGE_BYTES, 'lastfm_configured':information.configured()}
@@ -164,17 +168,35 @@ def connection(_=Depends(admin)):
 def set_config(payload:ConfigUpdate,_=Depends(admin)):
     try:u=wasp.normalize_server_url(payload.server_url) if payload.server_url.strip() else ''
     except (wasp.WaspscanError,ValueError) as e:raise HTTPException(422,str(e)) from e
+    server_changed=store.setting('server_url')!=u
     store.set_setting('server_url',u)
-    store.set_setting('catalogue_revision','')
+    if server_changed:store.set_setting('catalogue_revision','')
     store.set_setting('auto_collect','1' if payload.auto_collect else '0')
+    store.set_setting('priority_enabled','1' if payload.priority_enabled else '0')
+    if not payload.priority_enabled:
+        with store.db() as conn:conn.execute("UPDATE jobs SET trend_priority=0,trend_reason='' WHERE status='queued'")
     store.set_setting('max_images',str(payload.max_images))
-    jobs.worker.trigger_sync()
-    return {'ok':True,'server_url':u}
+    # A priority-toggle change must not force a costly /api/tracks rescan.
+    if server_changed:jobs.worker.trigger_sync()
+    else:
+        jobs.worker.next_priority_sync=0
+        jobs.worker.wakeup.set()
+    return {'ok':True,'server_url':u,'catalogue_rescan_scheduled':server_changed}
 
 @app.post('/api/admin/sync')
 def sync(_=Depends(admin)):
     jobs.worker.trigger_sync()
     return {'queued':True,'message':'Read-only WASP discovery requested. Watch Status.'}
+
+@app.post('/api/admin/priority-refresh')
+def refresh_priority(_=Depends(admin)):
+    if store.setting('priority_enabled','1')=='0':
+        raise HTTPException(409,'Enable WASP trend priorities in Connections & Settings first')
+    # Trigger the existing worker rather than making the HTTP request block.
+    jobs.worker.next_priority_sync=0
+    jobs.worker.wakeup.set()
+    return {'queued':True,'message':'WASP demand, chart and telemetry refresh scheduled'}
+
 
 @app.get('/api/admin/account')
 def account(_=Depends(admin)):
@@ -648,11 +670,12 @@ def queue_status(limit:int=40,offset:int=0,_=Depends(admin)):
             WHERE j.status='running' ORDER BY j.started_at,j.id LIMIT 1""").fetchone()
         total=conn.execute("SELECT COUNT(*) FROM jobs WHERE status='queued'").fetchone()[0]
         manual=conn.execute("SELECT COUNT(*) FROM jobs WHERE status='queued' AND queue_kind='manual'").fetchone()[0]
+        deferred=conn.execute("SELECT COUNT(*) FROM jobs WHERE status='queued' AND retry_at>?",(store.now(),)).fetchone()[0]
         queued=conn.execute("SELECT j.*,a.name FROM jobs j JOIN artists a ON a.id=j.artist_id "
             "WHERE j.status='queued' ORDER BY "+store.QUEUE_ORDER+' LIMIT ? OFFSET ?', 
             (limit,offset)).fetchall()
     return {'active':dict(active) if active else None,'discovery':jobs.worker.discovery_status(),
-            'queued':[dict(x) for x in queued],'total':total,'manual_count':manual,
+            'queued':[dict(x) for x in queued],'total':total,'manual_count':manual,'deferred_count':deferred,
             'limit':limit,'offset':offset,'cooldown_until':int(jobs.worker.cooldown_until)}
 
 def _public_artist_predicate():

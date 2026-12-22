@@ -1,3 +1,12 @@
+## v0.1.10 — Smart WASP priorities and non-idling retries
+
+- Prioritize artist information from active music requests, native WASP most-listened tracks, public radio top songs and 30-day aggregate HIVE telemetry; preserve manual requests first.
+- Add fixed-path, read-only WASP priority polling without repeatedly downloading the entire track catalogue; support up to 10 newly requested artists per refresh.
+- Add persisted per-job retry scheduling, bounded provider cooldown on rate limits and bounded transient-failure retry/backoff; keep 403/robots restrictions enforced and prevent unsafe redirects from pausing unrelated jobs.
+- Add priority Overview panel, queue reasons, deferred job count, and optional priority toggle.
+- No music rescans when saving an unchanged WASP connection or toggling priorities. Additive SQLite migration under existing `/download`.
+- Version/health/cache bust to v0.1.10. 74 Python tests passed.
+
 ## v0.1.9b — WASP master mapping sync
 
 

@@ -12,7 +12,7 @@ def test_public_profile_shows_all_saved_sections_and_does_not_enqueue(monkeypatc
         assert page.status_code==200
         for identifier in ('publicProfile','profileInformation','profilePhotoGrid','viewerThumbs','profileBack'):
             assert 'id="'+identifier+'"' in page.text
-        assert '/static/main.js?v=0.1.9' in page.text
+        assert '/static/main.js?v=0.1.10' in page.text
         with db.db() as conn:
             artist_id=db.upsert_artist(conn,'Hatsune Miku',16)
             scraped_related=db.upsert_artist(conn,'Kasane Teto',12)

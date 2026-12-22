@@ -1,6 +1,6 @@
 {
-  "release": "v0.1.9b",
-  "baseline": "PollenForager",
+  "release": "v0.1.10",
+  "baseline": "PollenForager v0.1.9b",
   "files": [
     {
       "path": ".dockerignore",
@@ -9,8 +9,8 @@
     },
     {
       "path": ".env.example",
-      "sha256": "3af5f47c1b2de49c8146276c8dca45eba1113fb1654abf83cfaaa3ebb24e2b5b",
-      "size": 762
+      "sha256": "799a4cb1a318d67a6f3d398f8c9881f7de7c3fff1ea1d9537253ff179bc9b737",
+      "size": 955
     },
     {
       "path": ".github/workflows/publish-container.yml",
@@ -24,23 +24,28 @@
     },
     {
       "path": "API-DOCUMENTATION.md",
-      "sha256": "bc403ac5eb14bad0ad7087b9c0e6036ec7be0a915dbf42a6c629efe0c02e8434",
-      "size": 10327
+      "sha256": "a38e087a35bfdacc6fed3b37228666447b1d83dc40a518a2f98174ab45cc7b0f",
+      "size": 11508
     },
     {
       "path": "CHANGELOG.md",
-      "sha256": "2e7ba2c402bc02ca7fa921aedbbf9377d23c63fbff4ffd65b19fbe7d2be7d6b0",
-      "size": 10855
+      "sha256": "34b7097d99b481c8d6de7d73c3fc8538b8b725400e0ef7c528f5b0d793a57f86",
+      "size": 11788
     },
     {
       "path": "CONFIGURATION.md",
-      "sha256": "e8f14d26bdacd13a808aadb863c1ee82603f6def881563d72bd5522b4f541286",
-      "size": 3267
+      "sha256": "d8819e8e760341ec6a8f5a8833816e1040d15695886cf3dbb0ae13559cb8d7df",
+      "size": 4213
     },
     {
       "path": "Dockerfile",
       "sha256": "79a9a5979684fb8060456b7036269b43e47942fb1919223444db4ef07a514517",
       "size": 655
+    },
+    {
+      "path": "GITHUB-UPLOAD-INSTRUCTIONS-v0.1.10.md",
+      "sha256": "61dba01ec1a01d689fdd38beb6db7eed41fa19ea72f9363ae22e6e977891e221",
+      "size": 3527
     },
     {
       "path": "GITHUB-UPLOAD-INSTRUCTIONS-v0.1.9.md",
@@ -49,13 +54,18 @@
     },
     {
       "path": "PORTAINER-STACK.yml",
-      "sha256": "97d76a5ea062e6cc941852c5ec78d27c19c8c51daccebd2fa22ea54392c13670",
-      "size": 2109
+      "sha256": "174a4e3ae5feaffb7ef9a75766acb89b6e2cf26a5cdd12daad4fc94ba9d60570",
+      "size": 2226
     },
     {
       "path": "README.md",
-      "sha256": "5409649a25a74e95e5ab0adb4709d30b13386f8009b7ef9917f461be9212f65a",
-      "size": 8100
+      "sha256": "c434ad793014dcdc6cd95993e86e1383b8e69bc8ac1aa81ae97e987727346403",
+      "size": 9306
+    },
+    {
+      "path": "RELEASE-NOTES-v0.1.10.md",
+      "sha256": "a828764a6cc80a323c1dcc6f11d82cc2e43d098186be923558facd1cf0bbaa8c",
+      "size": 6575
     },
     {
       "path": "RELEASE-NOTES-v0.1.9.md",
@@ -69,8 +79,8 @@
     },
     {
       "path": "START-HERE.txt",
-      "sha256": "cfd172cec4f00decfc8c26f78603c12208a4f64218809184766fdbfb2b45f4a7",
-      "size": 1442
+      "sha256": "6d91c30d1cace0739a392ed03b8b39694c030edeabe511f5e0d4c07c5243b0bf",
+      "size": 982
     },
     {
       "path": "VERIFY-DEPLOYMENT.md",
@@ -84,13 +94,13 @@
     },
     {
       "path": "app/config.py",
-      "sha256": "6cffe4dd4d79b69ceeeb35d46e2e88a3c97d179bbf73ae57cd3b69b9519508c0",
-      "size": 1151
+      "sha256": "8c1de3d46cd38e66977f6cfde40e4a12e2471a37af012db3b7607ae292f70e2a",
+      "size": 1232
     },
     {
       "path": "app/db.py",
-      "sha256": "cc34379a3e065f9f051266a8e91b4747d2e0c75fbddc3f1e8e9cf9c512397e21",
-      "size": 17098
+      "sha256": "a144ff1243f223250305cc0a9acef67b4e6778d120f75262738840fd7d679d18",
+      "size": 18539
     },
     {
       "path": "app/identity_bank.py",
@@ -99,18 +109,23 @@
     },
     {
       "path": "app/information.py",
-      "sha256": "101389d22ee6766210d01eccdd7d34be67ad043a7ef4f6167f529187a826e2f7",
-      "size": 18172
+      "sha256": "77a4b8938c3808f43daa0933388732d5abc9d264d4296c8c5db12a4aa264c12b",
+      "size": 18267
     },
     {
       "path": "app/jobs.py",
-      "sha256": "49f712e7218ad478015f28835c6ca0fb303843756b28a815b1299040bd6ccbcc",
-      "size": 6297
+      "sha256": "9a2d3d1891992174b3feecbc4e9aeecd2a08cc212c527cefc6a06d4981cde327",
+      "size": 9367
     },
     {
       "path": "app/main.py",
-      "sha256": "1cd8e4ec05d7628b2b118544da59be4bf3a790fa2e22d710cb31a4c7ec535cc5",
-      "size": 43864
+      "sha256": "b597c453e74be3d1bc503205cf80cf8156647fe26ecf9b60772210fdb9891725",
+      "size": 45287
+    },
+    {
+      "path": "app/priorities.py",
+      "sha256": "ac131fd7a93a0b8dd6f359b8415039a1734f8329dd50492940f62c854244eb95",
+      "size": 10332
     },
     {
       "path": "app/profiles.py",
@@ -119,18 +134,18 @@
     },
     {
       "path": "app/provider.py",
-      "sha256": "141da9683f7be7b1ba0d7a8c37639af5573ec43c837e3665292030ce70b117a5",
-      "size": 16667
+      "sha256": "b3a0ede687d1b2d5f2480f7bfd7853eba59cc579fe93393364c1af16540fef06",
+      "size": 17514
     },
     {
       "path": "app/static/index.html",
-      "sha256": "89f7fdca4d6d4204028791a50f32ca3cf8237e9e226dbf5ba2336fc19e424948",
-      "size": 28307
+      "sha256": "99b9a157e06268baa388124d1cd16681c686da21285ac3b934023947803f7ef8",
+      "size": 29012
     },
     {
       "path": "app/static/main.js",
-      "sha256": "7e766f1aa5b9d9cf3cb9bf408ac59d44c137a9c6a606100914483997a6809062",
-      "size": 52344
+      "sha256": "4b030f66d98fa6dcd1522bf700df57f37ba61f8ca2e8d74041b61fb9b1dc0da0",
+      "size": 53801
     },
     {
       "path": "app/static/style.css",
@@ -139,8 +154,8 @@
     },
     {
       "path": "app/wasp.py",
-      "sha256": "8382ac7d1fd30c13797190e15ce1c3cbc7c8373a7b33aaea7d3c956b2c209725",
-      "size": 10221
+      "sha256": "a42f9d97208a78f57d9139d5ac0d8c4b3130cf7fa271bcb5e533c75e6f029f64",
+      "size": 11322
     },
     {
       "path": "docker-compose.yml",
@@ -169,8 +184,8 @@
     },
     {
       "path": "tests/test_artist_information.py",
-      "sha256": "3198c51fad66e7dd70df2cb2caf2a7203563b6cae9d8cafa5475eb8a48c00dd8",
-      "size": 10627
+      "sha256": "9f04d3d842837bdd534352dc330f14b890eac582239380db4026eaaf2a8dc7fd",
+      "size": 10628
     },
     {
       "path": "tests/test_collection.py",
@@ -209,8 +224,8 @@
     },
     {
       "path": "tests/test_public_profiles.py",
-      "sha256": "a2e2f77023dcee2ea80c5ea6c735a0a80f29e65456a5d62a123753e77c2704c6",
-      "size": 5352
+      "sha256": "0fa1ee7ef69839e10209a76088eb7f788258665e316d834bff3fbfe6af7a26c6",
+      "size": 5353
     },
     {
       "path": "tests/test_scraped_gallery.py",
@@ -231,6 +246,11 @@
       "path": "tests/test_wasp_master_sync.py",
       "sha256": "a187a2dab54d54484cf08a55f911ed088a868b3129b83e30bb8124b35742b454",
       "size": 2097
+    },
+    {
+      "path": "tests/test_wasp_priorities.py",
+      "sha256": "c295849f1d5ab8df195391eb439bc46238df67878db93db21b999bb852ed0da4",
+      "size": 11707
     }
   ]
 }

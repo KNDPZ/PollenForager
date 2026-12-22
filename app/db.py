@@ -15,6 +15,12 @@ from . import config
 
 SCHEMA = '''
 CREATE TABLE IF NOT EXISTS settings(key TEXT PRIMARY KEY,value TEXT NOT NULL);
+-- Read-only, public WASP trend snapshots: no visitor identities or audio copied.
+CREATE TABLE IF NOT EXISTS wasp_priority_signals(
+ name_key TEXT NOT NULL, source TEXT NOT NULL, priority INTEGER NOT NULL,
+ note TEXT NOT NULL DEFAULT '', updated_at INTEGER NOT NULL,
+ PRIMARY KEY(name_key,source));
+CREATE INDEX IF NOT EXISTS idx_priority_signals_source ON wasp_priority_signals(source,priority DESC);
 CREATE TABLE IF NOT EXISTS artists(
  id TEXT PRIMARY KEY,name TEXT NOT NULL, name_key TEXT NOT NULL UNIQUE,
  source_name TEXT NOT NULL, source_url TEXT NOT NULL DEFAULT '',
@@ -179,10 +185,14 @@ def init_db():
             conn.execute('ALTER TABLE jobs ADD COLUMN priority_at INTEGER NOT NULL DEFAULT 0')
         for column,definition in [('job_type', "TEXT NOT NULL DEFAULT 'full'"),
                                   ('force_metadata', 'INTEGER NOT NULL DEFAULT 0'),
-                                  ('identity_id', "TEXT NOT NULL DEFAULT ''")]:
+                                  ('identity_id', "TEXT NOT NULL DEFAULT ''"),
+                                  ('trend_priority', 'INTEGER NOT NULL DEFAULT 0'),
+                                  ('trend_reason', "TEXT NOT NULL DEFAULT ''"),
+                                  ('retry_at', 'INTEGER NOT NULL DEFAULT 0')]:
             if column not in columns: conn.execute(f'ALTER TABLE jobs ADD COLUMN {column} {definition}')
         conn.execute('CREATE INDEX IF NOT EXISTS idx_jobs_artist_identity_status ON jobs(artist_id,identity_source,status)')
-        for key,value in [('server_url',config.WASP_SERVER_URL),('catalogue_revision',''),('last_wasp_sync','0'),('last_wasp_error',''),('collection_error','')]:
+        for key,value in [('server_url',config.WASP_SERVER_URL),('catalogue_revision',''),('last_wasp_sync','0'),('last_wasp_error',''),('collection_error',''),('last_priority_sync','0'),
+                          ('last_priority_error',''),('priority_enabled','1')]:
             conn.execute('INSERT OR IGNORE INTO settings VALUES (?,?)',(key,value))
     init_auth()
 
@@ -230,19 +240,25 @@ def queue_job(conn,artist_id,identity_source,*,manual=False,job_type='full',forc
         if existing['status']=='queued':
             new_type='identity' if job_type=='identity' else ('full' if job_type=='full' or existing['job_type']=='full' else 'information')
             if manual:
-                conn.execute("UPDATE jobs SET queue_kind='manual',priority_at=?,job_type=?,force_metadata=? WHERE id=?",
+                conn.execute("UPDATE jobs SET queue_kind='manual',priority_at=?,job_type=?,force_metadata=?,retry_at=0 WHERE id=?",
                     (time.time_ns(),new_type,int(force_metadata or existing['force_metadata']),existing['id']))
             else:
                 conn.execute('UPDATE jobs SET job_type=?,force_metadata=? WHERE id=?',
                     (new_type,int(force_metadata or existing['force_metadata']),existing['id']))
         return existing['id']
     kind='manual' if manual else ('on_demand' if on_demand else 'auto')
-    conn.execute("INSERT INTO jobs(artist_id,identity_source,status,created_at,queue_kind,priority_at,job_type,force_metadata,identity_id) "
-        "VALUES (?,?,?,?,?,?,?,?,?)",(artist_id,identity_source,'queued',now(),kind,
-        time.time_ns() if kind!='auto' else 0,job_type,int(force_metadata),identity_id))
+    # New jobs inherit the freshest public WASP demand/chart/telemetry signal.
+    enabled=conn.execute("SELECT value FROM settings WHERE key='priority_enabled'").fetchone()
+    priority=conn.execute('''SELECT s.priority,s.note FROM wasp_priority_signals s JOIN artists a
+         ON a.name_key=s.name_key WHERE a.id=? AND (s.updated_at>? OR s.source='catalog_chart')
+         ORDER BY s.priority DESC LIMIT 1''',(artist_id,now()-86400)).fetchone() if enabled is None or enabled['value']!='0' else None
+    conn.execute("INSERT INTO jobs(artist_id,identity_source,status,created_at,queue_kind,priority_at,job_type,force_metadata,identity_id,trend_priority,trend_reason) "
+        "VALUES (?,?,?,?,?,?,?,?,?,?,?)",(artist_id,identity_source,'queued',now(),kind,
+        time.time_ns() if kind!='auto' else 0,job_type,int(force_metadata),identity_id,
+        int(priority['priority']) if priority else 0,priority['note'] if priority else ''))
     return conn.execute('SELECT last_insert_rowid()').fetchone()[0]
 
-QUEUE_ORDER="CASE WHEN j.queue_kind='manual' THEN 0 WHEN j.queue_kind='on_demand' THEN 1 ELSE 2 END, j.priority_at DESC, j.id ASC"
+QUEUE_ORDER="CASE WHEN j.queue_kind='manual' THEN 0 WHEN j.queue_kind='on_demand' THEN 1 WHEN j.trend_priority>0 THEN 2 ELSE 3 END, j.trend_priority DESC, j.priority_at DESC, j.id ASC"
 
 def has_manual_jobs():
     with db() as conn:

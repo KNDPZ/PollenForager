@@ -1,21 +1,14 @@
-PollenForager v0.1.9 — Direct GitHub / Portainer Upgrade
+PollenForager v0.1.10 — Direct GitHub / Portainer Upgrade (No PowerShell)
 
-1. Back up your current host-mounted /download directory.
-2. Extract PollenForager-v0.1.9-FULL-GITHUB-ROOT-READY.zip.
-3. Upload its CONTENTS to https://github.com/KNDPZ/PollenForager at the repository root,
-   preserving all app/, tests/, and .github/workflows/ paths. Do not upload the ZIP itself.
-4. Commit to main. Confirm GitHub Actions tests and builds ghcr.io/kndpz/pollenforager:latest.
-5. Set the existing Portainer stack's image to ghcr.io/kndpz/pollenforager:latest.
-   KEEP the old /download bind mount, BIOSCRAPPER_DOWNLOAD_HOST, credentials, ports,
-   volumes and stack service name. Re-pull and redeploy. No PowerShell required.
-6. GET http://HOST:8787/health should show app PollenForager version 0.1.9.
-7. Log in with your existing credentials, then Admin > Artists > Master artist profile.
-8. Enter a manual display name, one or more Last.fm artist links, and exact WASP
-   name aliases. Save; the job enters the priority collection queue.
-9. Verify combined gallery, tags, popular tracks, and source URLs in the public profile.
+BASELINE: v0.1.9b
+1. Back up your /download mounted host data and existing Docker image digest.
+2. Extract PollenForager-v0.1.10-UPDATE-GITHUB-ROOT-READY.zip with File Explorer.
+3. Upload/copy the contents into the matching GitHub repository paths (GitHub Desktop is easiest).
+4. Commit/push to KNDPZ/PollenForager main; wait for the GHCR GitHub Actions image build to succeed.
+5. Re-pull/redeploy your EXISTING bioscrapper/PollenForager Portainer stack, preserving /download mounts.
+6. GET http://YOUR-HOST:8787/health should report version 0.1.10. Hard-refresh the WebUI.
+7. Use Overview > Refresh priorities. Check demand, charts, telemetry queue badges.
+8. Existing images, music scans, metadata, accounts and auth keys are preserved.
 
-The original SQLite filename /download/artist-info/bioscrapper.sqlite3 stays unchanged
-for upgrade compatibility. THIS UPDATE DOES NOT MERGE WASP SONGS. The protected
-/api/v1/artist-merge-map is only a contract for the separately planned WASP update.
-
-Rollback: keep the previous GitHub commit/image and the complete /download backup.
+NEVER delete the /download volume. No PowerShell, no changes to WASP, no full rescan needed.
+See GITHUB-UPLOAD-INSTRUCTIONS-v0.1.10.md and RELEASE-NOTES-v0.1.10.md.

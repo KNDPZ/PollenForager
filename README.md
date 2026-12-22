@@ -1,3 +1,13 @@
+# PollenForager v0.1.10 — Smart WASP Priorities & Collection Recovery
+
+The **current release is v0.1.10**, based on v0.1.9b. It prioritizes demand, local top-listened charts, public radio-top songs and 30-day HIVE telemetry after manual/on-demand requests, while keeping ordinary scans alive. HTTP 429 and transient provider outages get scheduled retries rather than permanently blocking the queue; unsafe redirects no longer pause unrelated jobs. All state remains on `/download`.
+
+**Upgrade from v0.1.9b:** extract `PollenForager-v0.1.10-UPDATE-GITHUB-ROOT-READY.zip` into the existing repository root, commit/push via GitHub or GitHub Desktop and pull/redeploy the newly built image in Portainer. See [GitHub upload instructions](GITHUB-UPLOAD-INSTRUCTIONS-v0.1.10.md) and [release notes](RELEASE-NOTES-v0.1.10.md). Do not reset the database or delete volumes. `GET /health` reports `0.1.10`.
+
+**New settings:** enable/disable public WASP trend priority under **Connections & Settings** (on by default); optional `PRIORITY_POLL_SECONDS=600`, minimum 300. Saving the checkbox does **not** trigger a full music rescan. The original v0.1.9 instructions below are retained for historical reference.
+
+---
+
 # PollenForager v0.1.9 — Multi-Profile Artist Information Bank
 
 **Source:** https://github.com/KNDPZ/PollenForager

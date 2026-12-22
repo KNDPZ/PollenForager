@@ -147,6 +147,7 @@ def scan_wasp(force=False,client=None):
             store.set_setting('last_wasp_sync',store.now())
             return {'ok':True,'skipped':True,'count':0,**info}
         counts=Counter()
+        local_chart=Counter()  # Existing catalogue fetch, no extra /api/tracks call.
         state_dir=config.DATA_DIR/'state'
         state_dir.mkdir(parents=True,exist_ok=True)
         # On-disk staging avoids storing tens of thousands of complete rows in RAM.
@@ -164,7 +165,14 @@ def scan_wasp(force=False,client=None):
             for row in stream_json_items(r.iter_text()):
                 n+=1
                 if n>config.MAX_TRACKS:raise WaspscanError('Catalogue exceeds safety limit')
-                for name in artist_names(row):counts[name]+=1
+                credited=artist_names(row)
+                for name in credited:counts[name]+=1
+                # Native WASP most-listened figures, independent of federated telemetry.
+                if not row.get('delisted'):
+                    try:plays=min(100_000,max(0,int(row.get('plays') or 0)))
+                    except (TypeError,ValueError,OverflowError):plays=0
+                    if plays:
+                        for name in credited:local_chart[store.identity_key(name)]+=plays
                 batch.extend(track_evidence(row))
                 if len(batch)>=500:
                     stage.executemany('INSERT OR REPLACE INTO evidence VALUES(?,?,?,?,?)',batch)
@@ -190,6 +198,13 @@ def scan_wasp(force=False,client=None):
                     artist=store.get_artist(conn,artist_id)
                     has_images=conn.execute('SELECT 1 FROM images WHERE artist_id=? AND identity_source=? LIMIT 1',(artist_id,store.source_key(artist))).fetchone()
                     if not has_images:store.queue_job(conn,artist_id,store.source_key(artist))
+            # Local WASP top-listened chart votes are folded into this existing
+            # catalogue scan. No extra full-catalogue downloads are triggered.
+            conn.execute("DELETE FROM wasp_priority_signals WHERE source='catalog_chart'")
+            if local_chart:
+                conn.executemany('INSERT INTO wasp_priority_signals(name_key,source,priority,note,updated_at) VALUES(?,?,?,?,?)',
+                    [(key,'catalog_chart',220_000+min(50_000,plays),'WASP most listened',store.now())
+                     for key,plays in local_chart.most_common(150)])
             for key,value in [('detected_origin',info['origin']),('catalogue_revision',info['revision']),
                               ('detected_version',info['version']),('track_evidence_revision',info['revision']),
                               ('last_wasp_sync',str(store.now())),('last_wasp_error','')]:

@@ -28,7 +28,13 @@ const subtitles={overview:'Live collection, image storage and provider status',a
 function navigate(tab){for(const node of document.querySelectorAll('.panel'))node.classList.toggle('hidden',node.id!==tab);for(const b of document.querySelectorAll('.nav'))b.classList.toggle('active',b.dataset.tab===tab);$('pageTitle').textContent={overview:'Overview',artists:'Artists',completed:'Scraped Artists',settings:'Connections & Settings',api:'API Access'}[tab];$('pageSubtitle').textContent=subtitles[tab];if(tab==='artists')loadArtists();if(tab==='completed')loadCompleted();if(tab==='api')loadConnection();if(tab==='settings')loadAccount();}
 for(const btn of document.querySelectorAll('.nav'))btn.onclick=()=>navigate(btn.dataset.tab);
 async function refresh(){try{
- const s=await api('/api/admin/status');$('statArtists').textContent=s.artist_count.toLocaleString();$('statImages').textContent=s.images.n.toLocaleString();$('statStorage').textContent=fmtBytes(s.images.bytes);$('statQueued').textContent=String(s.jobs.queued||0);$('waspTarget').textContent=s.detected_origin||'Auto: local Docker host port 8080';$('serviceBadge').textContent=s.detected_origin?'WASP connected · '+(s.detected_version||''):'Waiting for WASP';$('syncError').textContent=s.last_wasp_error||s.collection_error||'';$('syncDetails').textContent='Last WASP scan: '+(Number(s.last_wasp_sync)>0?new Date(Number(s.last_wasp_sync)*1000).toLocaleString():'Not yet scanned')+' · revision: '+(s.catalogue_revision||'none');$('serverUrl').value=s.source_url||'';$('autoCollect').checked=s.auto_collect;$('maxImages').value=s.max_images;$('lastfmConnectionStatus').textContent='Last.fm HTML scraper enabled · no API key required. Stored information is reused until manually refreshed or deleted.';
+ const s=await api('/api/admin/status');$('statArtists').textContent=s.artist_count.toLocaleString();$('statImages').textContent=s.images.n.toLocaleString();$('statStorage').textContent=fmtBytes(s.images.bytes);$('statQueued').textContent=String(s.jobs.queued||0);$('waspTarget').textContent=s.detected_origin||'Auto: local Docker host port 8080';$('serviceBadge').textContent=s.detected_origin?'WASP connected · '+(s.detected_version||''):'Waiting for WASP';$('syncError').textContent=s.last_wasp_error||s.collection_error||'';$('syncDetails').textContent='Last WASP scan: '+(Number(s.last_wasp_sync)>0?new Date(Number(s.last_wasp_sync)*1000).toLocaleString():'Not yet scanned')+' · revision: '+(s.catalogue_revision||'none');$('serverUrl').value=s.source_url||'';$('autoCollect').checked=s.auto_collect;$('priorityEnabled').checked=s.priority_enabled;$('maxImages').value=s.max_images;$('lastfmConnectionStatus').textContent='Last.fm HTML scraper enabled · no API key required. Stored information is reused until manually refreshed or deleted.';
+ const signals=s.priority?.sources||{};
+ $('priorityDetails').textContent='Demand '+(signals.demand||0)+' · Charts '+((signals.chart||0)+(signals.catalog_chart||0))+' · Telemetry '+(signals.telemetry||0)+' · Last checked '+readableTime(s.last_priority_sync);
+ $('priorityErrors').textContent=s.last_priority_error||'';
+ $('priorityList').replaceChildren();
+ for(const entry of s.priority?.queued||[]){const el=document.createElement('div');el.className='job';const name=document.createElement('strong');name.textContent=entry.name;const reason=document.createElement('small');reason.className='muted';reason.textContent=entry.trend_reason+' · '+(entry.job_type==='information'?'Missing metadata':'Gallery and metadata');el.append(name,reason);$('priorityList').append(el);}
+ if(!(s.priority?.queued||[]).length)$('priorityList').textContent='No priority collection tasks are queued.';
  await loadQueue();
  if(!$('completed').classList.contains('hidden'))await loadCompleted();
  if(currentArtist&&!$('artistEditor').classList.contains('hidden')&&!$('artists').classList.contains('hidden'))await loadArtistInfo();
@@ -38,7 +44,7 @@ const readableTime=n=>n?new Date(Number(n)*1000).toLocaleString():'—';
 async function loadQueue(){
  const q=await api('/api/admin/queue?'+new URLSearchParams({limit:queueLimit,offset:queueOffset}));
  if(queueOffset>0&&!q.queued.length&&q.total){queueOffset=Math.max(0,queueOffset-queueLimit);return loadQueue();}
- $('queueTotals').textContent=q.total.toLocaleString()+' queued · '+q.manual_count+' manual';
+ $('queueTotals').textContent=q.total.toLocaleString()+' queued · '+q.manual_count+' manual · '+(q.deferred_count||0)+' deferred';
  $('queuePageLabel').textContent=q.total?`Showing ${queueOffset+1}–${queueOffset+q.queued.length} of ${q.total}`:'Queue is empty';
  $('queuePrev').disabled=queueOffset===0;
  $('queueNext').disabled=queueOffset+q.queued.length>=q.total;
@@ -62,11 +68,12 @@ async function loadQueue(){
   const job=q.queued[i];const el=document.createElement('div');el.className='queue-row';
   const position=document.createElement('span');position.className='queue-position';position.textContent='#'+(queueOffset+i+1);
   const name=document.createElement('span');name.className='queue-artist';name.textContent=job.name;
-  const badge=document.createElement('span');badge.className='queue-pill'+(job.queue_kind==='manual'?' manual':'');badge.textContent=job.queue_kind==='manual'?'Manual':job.queue_kind==='on_demand'?'WASP request':'Automatic';
-  const age=document.createElement('small');age.className='muted';age.textContent='Queued '+readableTime(job.created_at);
+  const badge=document.createElement('span');badge.className='queue-pill'+(job.queue_kind==='manual'?' manual':'');badge.textContent=job.queue_kind==='manual'?'Manual':job.queue_kind==='on_demand'?'WASP request':job.trend_priority>0?(job.trend_reason||'WASP priority'):'Automatic';
+  const age=document.createElement('small');age.className='muted';age.textContent=job.retry_at>Date.now()/1000?'Retry '+readableTime(job.retry_at):'Queued '+readableTime(job.created_at);
   el.append(position,name,badge,age);$('queueList').append(el);
  }
 }
+$('refreshPriority').onclick=async()=>{try{await api('/api/admin/priority-refresh',{method:'POST'});$('priorityDetails').textContent='Priority refresh scheduled. The next dashboard refresh will show updated rankings.';}catch(e){$('priorityErrors').textContent=e.message;}};
 $('queuePrev').onclick=()=>{queueOffset=Math.max(0,queueOffset-queueLimit);loadQueue().catch(e=>$('syncError').textContent=e.message);};
 $('queueNext').onclick=()=>{queueOffset+=queueLimit;loadQueue().catch(e=>$('syncError').textContent=e.message);};
 async function loadCompleted(){
@@ -106,7 +113,7 @@ $('completedQuery').addEventListener('input',()=>{clearTimeout(completedTimer);c
 $('completedPrev').onclick=()=>{completedOffset=Math.max(0,completedOffset-50);loadCompleted();};
 $('completedNext').onclick=()=>{completedOffset+=50;loadCompleted();};
 $('syncNow').onclick=async()=>{try{await api('/api/admin/sync',{method:'POST'});$('syncDetails').textContent='Scan requested. Results will appear shortly.';}catch(e){$('syncError').textContent=e.message;}};
-$('saveSettings').onclick=async()=>{try{await api('/api/admin/config',{method:'PUT',body:JSON.stringify({server_url:$('serverUrl').value.trim(),auto_collect:$('autoCollect').checked,max_images:Number($('maxImages').value)})});$('settingsMessage').textContent='Saved. WASP discovery queued.';setTimeout(refresh,1300);}catch(e){$('settingsMessage').textContent=e.message;}};
+$('saveSettings').onclick=async()=>{try{await api('/api/admin/config',{method:'PUT',body:JSON.stringify({server_url:$('serverUrl').value.trim(),auto_collect:$('autoCollect').checked,priority_enabled:$('priorityEnabled').checked,max_images:Number($('maxImages').value)})});$('settingsMessage').textContent='Settings saved. Priority refresh scheduled without a full music scan.';setTimeout(refresh,1300);}catch(e){$('settingsMessage').textContent=e.message;}};
 async function loadAccount(){try{const account=await api('/api/admin/account');$('currentAdminUsername').textContent=account.username;$('username').value=account.username;}catch(e){$('currentAdminUsername').textContent='Unavailable';}}
 function closeSecurity(which){const form=$(which==='username'?'changeUsernameForm':'changePasswordForm');const trigger=$(which==='username'?'toggleUsername':'togglePassword');form.classList.add('hidden');form.reset();trigger.setAttribute('aria-expanded','false');}
 function toggleSecurity(which){const form=$(which==='username'?'changeUsernameForm':'changePasswordForm');const trigger=$(which==='username'?'toggleUsername':'togglePassword');const opening=form.classList.contains('hidden');closeSecurity(which==='username'?'password':'username');form.classList.toggle('hidden',!opening);trigger.setAttribute('aria-expanded',String(opening));if(opening)form.querySelector('input').focus();}

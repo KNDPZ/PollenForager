@@ -18,6 +18,8 @@ services:
       - AUTO_DISCOVER=true
       - AUTO_COLLECT=true
       - WASP_SCAN_HOURS=6
+      # Optional public WASP charts/telemetry/request priority check (10 minutes).
+      - PRIORITY_POLL_SECONDS=600
       - MAX_IMAGES_PER_ARTIST=50
       - MAX_STORAGE_GB=20
       - SOURCE_REQUEST_INTERVAL=2.0

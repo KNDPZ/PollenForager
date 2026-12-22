@@ -170,3 +170,11 @@ Lookup suggestions require explicit administrator acceptance; they never create 
 ## Storage directory change in v0.1.8a
 
 The API and authentication mechanisms are unchanged. Artist data is now held in `/download/artist-info/bioscrapper.sqlite3` on the configured persistent mount. Images remain under `/download/images/` and the API key/admin credentials under `/download/state/credentials.json`. Existing `/download/state/bioscrapper.sqlite3` is migrated on first start, and retained as a rollback copy.
+
+## Public WASP prioritization (v0.1.10)
+
+This is an **outbound read-only** integration from PollenForager to its configured, validated WASP origin. PollenForager reads three fixed public routes: `GET /api/requests` (active demand), `GET /api/radio/top` (most-listened song chart), and `GET /api/telemetry?period=month&scope=hive` (aggregate top artists/tracks/albums). Existing WASP catalogue discovery provides native top-listened song counts. No listener identities, IPs, personal listening profiles, stream URLs or API keys are imported for ranking.
+
+Administrator-only `POST /api/admin/priority-refresh` schedules an immediate priority refresh. The response is `{"queued":true}`. The existing `GET /api/admin/status` includes `priority_enabled`, `last_priority_sync`, `last_priority_error` and `priority` (signal counts and currently queued ranked artists); `GET /api/admin/queue` adds each job's `trend_priority`, `trend_reason`, `retry_at` and a `deferred_count`.
+
+`PUT /api/admin/config` accepts optional `priority_enabled` (boolean, default true) alongside existing server settings. Changing this option does not reset the catalogue revision or trigger a full music scan.

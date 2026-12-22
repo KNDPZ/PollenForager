@@ -344,7 +344,7 @@ def collect_information(artist, *, force=False, client=None):
                 saved.append(section)
             except provider.AccessDenied as exc:
                 errors[section if len(sources)==1 else src['artist_name']+':'+section]=str(exc)[:250]
-                retry_after=1800
+                retry_after=max(retry_after,getattr(exc,'retry_after',None) or 1800) if 'HTTP 429' in str(exc) else retry_after
                 LOG.warning('Last.fm refused %s for %s',section,src['artist_name'])
                 break
             except (LastfmError,provider.ProviderError,ValueError,TypeError,AttributeError) as exc:

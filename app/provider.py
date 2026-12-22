@@ -23,7 +23,22 @@ SOURCE_USER_AGENT='PollenForager/0.1 (administrator-managed artist gallery archi
 MAX_HTML_BYTES=3_000_000
 
 class ProviderError(Exception):pass
-class AccessDenied(ProviderError):pass
+class AccessDenied(ProviderError):
+    def __init__(self,message,retry_after=None):
+        super().__init__(message)
+        self.retry_after=retry_after
+
+
+def retry_after_seconds(response):
+    """Honor bounded HTTP Retry-After (seconds or date) for upstream HTTP 429."""
+    from email.utils import parsedate_to_datetime
+    from datetime import datetime,timezone
+    raw=response.headers.get('retry-after','').strip()
+    if raw.isdecimal():return max(300,min(21600,int(raw)))
+    if raw:
+        try:return max(300,min(21600,int((parsedate_to_datetime(raw)-datetime.now(timezone.utc)).total_seconds())))
+        except (ValueError,OverflowError,TypeError):pass
+    return 1800
 
 
 def _clean_gallery_url(url,allow_detail=False):
@@ -143,7 +158,7 @@ class Provider:
                 next_url=urljoin(url,r.headers.get('location',''))
                 if not is_gallery_url(next_url,allow_detail=True):raise AccessDenied('Source redirected outside allowed gallery pages')
                 url=next_url;continue
-            if r.status_code in (403,429):raise AccessDenied('Source denied collection (HTTP %s)'%r.status_code)
+            if r.status_code in (403,429):raise AccessDenied('Source denied collection (HTTP %s)'%r.status_code,retry_after_seconds(r) if r.status_code==429 else None)
             if r.status_code!=200:raise ProviderError('Source page HTTP %s'%r.status_code)
             if 'html' not in r.headers.get('content-type','').lower() or len(r.content)>MAX_HTML_BYTES:
                 raise ProviderError('Source returned unexpected page content')
@@ -173,7 +188,7 @@ class Provider:
                 url=dest
                 continue
             if response.status_code in (403,429):
-                raise AccessDenied('Last.fm refused artist page request (HTTP %s)'%response.status_code)
+                raise AccessDenied('Last.fm refused artist page request (HTTP %s)'%response.status_code,retry_after_seconds(response) if response.status_code==429 else None)
             if response.status_code in (503,502,504):
                 raise ProviderError('Last.fm temporarily unavailable (HTTP %s)'%response.status_code)
             if response.status_code!=200:
@@ -212,7 +227,7 @@ class Provider:
                         dest=urljoin(url,r.headers.get('location',''))
                         if not image_host_allowed(dest):raise AccessDenied('Image redirected to an unapproved host')
                         url=dest;continue
-                    if r.status_code in (403,429):raise AccessDenied('Image host refused request')
+                    if r.status_code in (403,429):raise AccessDenied('Image host refused request (HTTP %s)'%r.status_code, retry_after_seconds(r) if r.status_code==429 else None)
                     if r.status_code!=200:raise ProviderError('Image request HTTP %s'%r.status_code)
                     declared=r.headers.get('content-type','').split(';')[0].strip().lower()
                     if declared not in ('image/jpeg','image/png','image/webp','image/gif'):
